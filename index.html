@@ -1,0 +1,685 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cutline • Studio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f5f1;color:#1b2120;font:15px 'Segoe UI',sans-serif}main{max-width:1060px;margin:auto;padding:0 24px 60px}header,section,.row,form,.job{display:flex;align-items:center;justify-content:space-between;gap:14px}header{height:90px}b{font-size:24px;letter-spacing:-1px}b i{display:inline-block;transform:skew(-18deg);background:#252a29;box-shadow:10px 0 #252a29;width:7px;height:21px;margin:0 19px 0 4px}small,p{color:#68706c}small{font-size:13px}.hero{position:relative;overflow:hidden;background:#162b26;border-radius:26px;padding:50px;color:white;isolation:isolate}.hero p{color:#c7d4cf;font-size:16px;margin:10px 0 32px}h1{font-size:clamp(34px,5vw,56px);line-height:1.06;letter-spacing:-.05em;margin:22px 0 0}em{font-style:normal;color:#c1f878}svg{position:absolute;right:-60px;top:-40px;width:49%;height:310px;z-index:-1}label{font-size:12px;letter-spacing:2px;font-weight:bold;color:#c1f878}form{background:white;border-radius:15px;padding:7px;gap:4px}input{flex:1;min-width:0;font:inherit;padding:14px;border:0;background:transparent}button,a{cursor:pointer;font:600 14px 'Segoe UI';padding:12px 18px;border:1px solid #d5dbd6;border-radius:10px;background:white;color:inherit;text-decoration:none}button:hover,a:hover{filter:brightness(.94)}form button{background:#bffa76;color:#182a21;border:none;font-size:16px;padding:16px 26px}.meta{display:flex;flex-wrap:wrap;gap:20px;font-size:13px;margin-top:18px;color:#d1dfd7}.meta span:before{content:'✓ ';color:#bef675}.row{margin:34px 0 18px}h2{letter-spacing:-.8px;margin:0}#empty{border:1px dashed #c7cfc7;border-radius:20px;text-align:center;padding:48px 10px}#empty strong{font-size:18px}#empty p{margin-bottom:0}.job,article{background:white;border-radius:16px;padding:18px;margin-top:14px}.job p{margin:6px 0;overflow-wrap:anywhere}.job div{min-width:0}#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:16px}video{width:100%;aspect-ratio:9/16;background:#18211c;border-radius:10px}article{padding:10px;margin:0}article a{display:block;text-align:center;margin-top:8px}#err{color:#ffceaf}#status{color:#557365}
+@media(max-width:700px){.hero{padding:26px 18px}svg{opacity:.25}form{display:block}input,form button{width:100%}main{padding:0 12px 32px}.meta{gap:8px}header{height:70px}small{font-size:12px}}
+
+#quantity{display:flex;align-items:center;color:#364740;background:#f2f5ef;padding:0 12px;border-radius:9px;letter-spacing:0;font-size:14px;gap:8px}
+#limit{width:112px;padding:14px 2px;flex:none;font-weight:400;color:#1b2120}
+#limit::placeholder{color:#506153}
+.job>div:first-child{flex:1;overflow-wrap:anywhere}
+.job time{display:block;font-weight:600;font-variant-numeric:tabular-nums;color:#215542}
+progress{display:block;width:100%;height:8px;margin:10px 0;accent-color:#39845b}
+select{max-width:100%;padding:10px 16px;border:1px solid #d5dbd6;border-radius:10px;background:white;font:inherit}
+#filter{margin-bottom:16px}
+article strong,article small{display:block;padding:6px 4px 0;overflow-wrap:anywhere}
+article p{margin:6px 4px;font-size:14px}
+.job a{display:block;font-weight:400;color:#68706c;border:0;padding:4px 0;font-size:13px;overflow-wrap:anywhere}
+@media(max-width:820px){form{display:block}input,form button{width:100%}#quantity{margin-bottom:6px;justify-content:space-between}.job{flex-wrap:wrap}.job>div:first-child{flex-basis:100%}}
+
+#folders{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin-bottom:16px}
+#folders button{display:grid;gap:7px;text-align:left;overflow-wrap:anywhere;padding:16px}
+#folders button:before{content:"";width:32px;height:23px;background:#70ab74;clip-path:polygon(0 0,40% 0,53% 18%,100% 18%,100% 100%,0 100%);border-radius:3px}
+#folders button[aria-pressed=true]{background:#e4f6d4;border-color:#70ab74}
+#folders small{font-weight:400}
+#grid article[hidden]{display:none}
+#monitor{margin-top:20px;padding:22px;background:white;border-radius:18px}
+#monitor p{margin:6px 0 16px}
+#watch{background:#f3f6f1}
+#watch label{color:#364740;letter-spacing:0;font-size:14px;display:flex;align-items:center}
+#watchLimit{width:82px}
+#channels .job{border-top:1px solid #e3e8e2;border-radius:0;padding:14px 0 0;flex-wrap:wrap;gap:8px}
+#channels small{display:block;margin-top:5px}
+#channels button{padding:8px 12px}
+#watchError{color:#973f24}
+@media(max-width:700px){#channels .job>div{flex-basis:100%}#watch label{padding-left:14px}}
+.layoutChoice{display:flex;align-items:center;gap:10px;letter-spacing:0;font-size:14px;margin-top:14px}
+.layoutChoice select{background:#263d35;border-color:#4a6258;color:white;padding:8px 12px}
+.layoutChoice small{color:#d1dfd7;font-weight:400}
+#watchLayout,#channels select{font-size:14px;padding:10px 8px;max-width:190px}
+.job img{width:72px;border-radius:8px}
+@media(max-width:760px){.layoutChoice{flex-wrap:wrap}.layoutChoice small{width:100%}#watchLayout{width:100%;max-width:none;margin-bottom:8px}.job img{width:48px}}
+.deleteClip{display:block;width:100%;margin-top:8px;color:#a23632;border-color:#eed7d4}
+#trash{background:white;border-radius:14px;padding:16px;margin-bottom:16px}
+#trash summary{cursor:pointer;font-weight:600}
+#trashList div{display:flex;align-items:center;gap:12px;justify-content:space-between;border-top:1px solid #eee;padding:10px 0;overflow-wrap:anywhere}
+#clipNotice:not(:empty){position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#162b26;color:white;padding:12px 18px;border-radius:12px;z-index:10;max-width:94vw}
+#clipNotice button{margin-left:12px;background:#bffa76;color:#162b26;padding:6px 12px}
+
+dialog{width:min(94vw,560px);border:0;border-radius:18px;padding:24px;color:#162b26}
+dialog::backdrop{background:#0e211ec4}
+dialog label{display:block;color:#355446;letter-spacing:0;font-size:14px;margin:10px 0}
+dialog input:not([type=checkbox]),dialog textarea{display:block;width:100%;padding:9px;border:1px solid #d5dbd6;border-radius:9px;font:400 15px 'Segoe UI';margin-top:5px}
+dialog input[type=range]{accent-color:#28744f;padding:0}
+.tools{display:flex;gap:7px;margin-top:9px;flex-wrap:wrap;align-items:center}
+.tools>*{flex:1;min-width:80px}
+.tools button{padding:10px}
+.tools button:last-child{background:#c1f878}
+#viewport{width:min(180px,30vh);aspect-ratio:9/16;overflow:hidden;border-radius:10px;background:#162b26;margin:auto}
+#viewport video{display:block;border-radius:0}
+#studioError{color:#aa3636}
+#planner{padding:14px;background:#e7efe6;border-radius:12px;margin-bottom:15px}
+#planner button{display:block;text-align:left;margin-top:7px;width:100%}
+#trashList div{flex-wrap:wrap;gap:8px}
+#trashList span{flex:1 1 240px}
+#trashList .purge{color:#a23632;border-color:#eed7d4}
+#trashList .purge:hover{background:#fff1ef}
+#bulk:not([hidden]){display:flex;align-items:center;gap:10px;flex-wrap:wrap;position:sticky;top:8px;z-index:5;padding:10px 14px;background:white;border:1px solid #d5dbd6;border-radius:14px;margin-bottom:16px;box-shadow:0 3px 12px #162b260d}
+#bulk label,.pick{display:flex;align-items:center;gap:9px;letter-spacing:0;color:#254737;cursor:pointer;font-size:14px}
+#bulk input,.pick input{flex:none;width:18px;height:18px;margin:0;accent-color:#286245;cursor:pointer}
+.pick{padding:4px 2px 12px}
+#grid article:has(.pick input:checked){outline:2px solid #347451;background:#eff9e8}
+#bulkCount{margin-right:auto}
+#bulk button{padding:9px 12px}
+#bulkDelete{color:white;background:#a23632;border:0}
+#bulkDelete:disabled{background:#e8eae7;color:#657067;cursor:default}
+</style>
+<main><header><b><i></i>Cutline</b><div><small id="status">Local studio</small> <button id="postizOpen">Connect Postiz</button></div></header>
+<div class="hero"><svg viewBox="0 0 500 300" aria-hidden="true"></svg>
+<label for="url">YOUTUBE  /  KICK  /  TWITCH</label>
+<h1>Long stream.<br><em>Short highlights.</em></h1>
+<p>Paste a video, podcast, stream replay or live broadcast. We’ll find the moments and cut them for you.</p>
+<form><input id="url" required type="url" placeholder="Paste a stream or video link" aria-label="Stream link"><label id="quantity">How many clips?<input id="limit" type="number" min="1" step="1" placeholder="As many as possible" style="width:172px"></label><button>Make clips →</button></form>
+<div id="err" role="alert"></div>
+<label class="layoutChoice">Layout <select id="layout"></select><small id="layoutHelp"></small></label>
+<div class="meta"><span>Hindi, Hinglish &amp; English captions</span><span>Vertical 9:16</span><span>MP4 export</span></div></div>
+<div id="monitor">
+<h2>Auto-clip channels</h2>
+<p>Add a channel once. Cutline checks about every minute while running, even with this tab closed.</p>
+<form id="watch">
+<input id="channel" required aria-label="Channel URL" placeholder="YouTube, Kick or Twitch channel URL">
+<label>Clips per stream<input type="number" id="watchLimit" min="1" placeholder="All"></label>
+<select id="watchLayout" aria-label="Saved channel layout"></select>
+<button>Add channel</button>
+</form>
+<small id="watchError" role="alert"></small>
+<div id="channels"></div>
+</div>
+<div id="jobs" aria-live="polite"></div>
+<div class="row"><h2>Your clips <small id="count"></small></h2><button id="openFolder">Open folder ↗</button></div>
+<div id="clipNotice" role="status"></div>
+<details id="trash" hidden><summary>Trash · <span id="trashCount"></span></summary>
+<p>Clips stay on this PC until you restore or permanently delete them.</p>
+<div id="trashList"></div></details>
+<div id="empty"><strong>Your first highlight will appear here</strong><p>Keep the app running. Live scans start after about 42 seconds and wait for clear speech.</p></div>
+<div id="folders"></div><select hidden id="filter" aria-label="Filter clips by source"><option value="">All sources</option></select><details hidden id="planner"><summary>Draft planner</summary><div></div></details>
+<div id="bulk" hidden>
+ <label><input type="checkbox" id="pickAll">Select all visible</label>
+ <small id="bulkCount" role="status"></small>
+ <button id="clearPicks">Clear selection</button>
+ <button id="bulkDelete" disabled>Move to Trash</button>
+</div>
+<div id="grid"></div></main>
+
+<dialog id="postizPanel" aria-labelledby="linkTitle">
+<section><h2 id="linkTitle">Postiz drafts</h2><button id="closeLink">Close</button></section>
+<div id="cloudSetup">
+<p>Use a Postiz Cloud API key to list your connected channels. Only Postiz receives the key. Cutline saves it in plain text in postiz.json on this PC when you connect a channel.</p>
+<label>API key<input type="password" autocomplete="off" id="cloudKey"></label>
+<label id="channelChoice" hidden>Draft destination <select id="cloudChannel"></select></label>
+<small>Uploads require confirmation. Public posting is disabled. For self-hosted servers or custom settings, use Connect Postiz.cmd.</small>
+</div>
+<p id="linkResult" role="status"></p>
+<button id="checkLink">Find channels</button>
+</dialog>
+<dialog id="studio" aria-labelledby="studioTitle">
+<section><h2 id="studioTitle"></h2><button id="dismiss">Close</button></section>
+<div id="cutPanel">
+<div id="viewport"><video playsinline muted id="cutVideo"></video></div>
+<div class="tools"><button id="playCut">Play / pause</button><label>Seek <output id="position"></output><input type="range" id="seekCut" min="0" step=".01"></label></div>
+<div class="tools">
+<label>Start (s)<input type="number" step=".01" id="cutStart"></label>
+<label>Split (optional)<input type="number" step=".01" id="cutSplit"></label>
+<label>End (s)<input type="number" step=".01" id="cutEnd"></label></div>
+<div class="tools"><button id="setStart">Start here</button><button id="setSplit">Split here</button><button id="setEnd">End here</button></div>
+<div class="tools">
+<label>Zoom<input type="range" id="zoomCut" min="1" max="2" step=".01"></label>
+<label>Horizontal<input type="range" id="panX" min="0" max="1" step=".01"></label>
+<label>Vertical<input type="range" id="panY" min="0" max="1" step=".01"></label></div>
+<small>Keep at least one second per part. Zoom can crop burned-in captions. The original stays in your library.</small>
+<div class="tools"><button id="resetCut">Reset</button><button id="saveCut">Export copies</button></div>
+</div>
+<div id="postPanel">
+<p id="planState"></p>
+<label>Title<input id="postTitle" maxlength="100"></label>
+<label>Caption<textarea id="postBody" rows="4" maxlength="2000"></textarea></label>
+<label>Hashtags<input id="postTags" maxlength="300"></label>
+<label>Local date and time<input type="datetime-local" id="due"></label>
+<label><input type="checkbox" id="remoteDraft"> Send as a private Postiz draft</label>
+<small id="planHelp"></small>
+<div class="tools"><button id="copyPost">Copy text</button><button id="savePost">Save locally</button><button id="schedulePost">Schedule</button></div>
+</div>
+<div id="studioError" role="status"></div>
+</dialog>
+<script>
+const $=s=>document.querySelector(s),post=(path,body='')=>fetch('/'+path,{method:'POST',body})
+for(let i=0;i<54;i++){
+ let h=12+Math.pow(Math.sin(i*.29),2)*(40+175*Math.pow(Math.sin(i*.065),2))*(.6+.4*Math.sin(i*7))
+ $('svg').innerHTML+='<rect x="'+i*10+'" y="'+(150-h/2)+'" width="6" height="'+h+'" rx="3" fill="#bafa79" opacity="'+i/68+'"/>'
+}
+
+function layoutOptions(el,value='auto'){
+ for(const [id,label] of Object.entries({auto:'Smart',speaker:'Follow speaker',full:'Full frame',tl:'Facecam · top left',tr:'Facecam · top right',bl:'Facecam · bottom left',br:'Facecam · bottom right'}))el.add(new Option(label,id))
+ el.value=value
+}
+layoutOptions($('#layout'))
+layoutOptions($('#watchLayout'))
+function explainLayout(){
+ $('#layoutHelp').textContent=({auto:'Follows clear speakers and keeps uncertain shots wide.',speaker:'Also tracks smaller faces in wider shots.',full:'Keeps the entire video visible.'})[$('#layout').value]||'Choose the corner containing your camera. It appears above the full video.'
+}
+$('#layout').onchange=explainLayout
+explainLayout()
+$('form').onsubmit=async e=>{
+ e.preventDefault()
+ const limit=$('#limit').value
+ const r=await post('start',JSON.stringify({url:$('#url').value,limit:limit?Number(limit):null,layout:$('#layout').value}))
+ $('#err').textContent=r.ok?'':'Enter an HTTPS YouTube, Twitch or Kick link and a positive whole number, or leave the count blank.'
+ if(r.ok)e.target.reset()
+ refresh()
+}
+$('#openFolder').onclick=()=>post('open',$('#filter').selectedOptions[0]?.dataset.folder||'')
+function clock(seconds){
+ const n=Math.max(0,Math.ceil(seconds))
+ return [Math.floor(n/3600),Math.floor(n/60)%60,n%60].map(x=>String(x).padStart(2,'0')).join(':')
+}
+function exportTime(f){
+ return f.slice(0,4)+'-'+f.slice(4,6)+'-'+f.slice(6,8)+' · '+f.slice(9,11)+':'+f.slice(11,13)+':'+f.slice(13,15)
+}
+function filter(){
+ const selected=$('#filter').value
+ for(const button of $('#folders').children)button.setAttribute('aria-pressed',button.dataset.source===selected)
+ const visible=[...$('#grid').children].filter(el=>!selected||el.dataset.source===selected)
+ $('#count').textContent=visible.length
+ $('#openFolder').textContent=selected?'Open stream folder ↗':'Open folder ↗'
+
+ for(const el of $('#grid').children){
+  el.hidden=!!$('#filter').value&&el.dataset.source!==$('#filter').value
+  if(el.hidden){
+   el.querySelector('video').pause()
+   el.querySelector('.pick input').checked=false
+  }
+ }
+ syncSelection()
+}
+$('#filter').onchange=filter
+let movingBatch=false
+function visiblePicks(){
+ return [...document.querySelectorAll('#grid article:not([hidden]) .pick input')]
+}
+function syncSelection(){
+ const boxes=visiblePicks(),n=boxes.filter(b=>b.checked).length
+ $('#bulk').hidden=!boxes.length
+ $('#pickAll').checked=n>0&&n===boxes.length
+ $('#pickAll').indeterminate=n>0&&n<boxes.length
+ $('#pickAll').disabled=movingBatch
+ $('#clearPicks').hidden=!n
+ $('#clearPicks').disabled=movingBatch
+ $('#bulkCount').textContent=n+' selected'
+ $('#bulkDelete').textContent=movingBatch?'Working…':n?'Move '+n+' to Trash':'Move to Trash'
+ $('#bulkDelete').disabled=movingBatch||!n
+ for(const b of boxes)b.disabled=movingBatch
+}
+function selectVisible(value){
+ for(const box of visiblePicks())box.checked=value
+ syncSelection()
+}
+$('#pickAll').onchange=e=>selectVisible(e.target.checked)
+$('#clearPicks').onclick=()=>selectVisible(false)
+$('#bulkDelete').onclick=()=>{
+ const files=visiblePicks().filter(b=>b.checked).map(b=>b.closest('article').id)
+ if(!files.length||movingBatch)return
+ if(confirm('Move '+files.length+' selected clip(s) and their subtitles to Trash? You can restore them later.'))moveBatch(files)
+}
+async function moveBatch(files,restore=false){
+ if(movingBatch)return
+ movingBatch=true
+ syncSelection()
+ const moved=[],errors=new Set()
+ try{
+  for(const file of files){
+   try{
+    await transferClip(file,restore)
+    moved.push(file)
+    const card=document.getElementById(file)
+    if(card)card.querySelector('.pick input').checked=false
+   }catch(e){errors.add(e.message)}
+  }
+  const failed=files.length-moved.length
+  const result=moved.length+(restore?' restored':' moved to Trash')
+  notice(result+(failed?' · '+failed+' failed. '+[...errors].join(' '):''),!restore&&moved.length?moved:null)
+ }finally{
+  movingBatch=false
+  syncSelection()
+  refresh()
+ }
+}
+function showJob(id,j,now){
+ const el=document.createElement('div')
+ el.className='job'
+ el.innerHTML='<div><strong></strong><a target="_blank" rel="noreferrer"></a><p></p><progress max="100"></progress><small></small></div><time></time>'
+ el.querySelector('strong').textContent=(j.kind?j.kind+' · ':'')+j.title
+ const link=el.querySelector('a')
+ link.href=link.textContent=j.url
+ const goal=j.limit?' of '+j.limit:''
+ el.querySelector('p').textContent=(j.stop&&!j.done?'Finishing up':j.stage)+' · '+j.count+goal+' saved'
+ el.querySelector('small').textContent=[j.framing,j.note].filter(Boolean).join(' · ')
+ if(j.layoutPreview&&!j.done){
+  const img=document.createElement('img')
+  img.src='data:image/jpeg;base64,'+j.layoutPreview
+  img.alt='Layout preview'
+  el.prepend(img)
+ }
+ let bar=el.querySelector('progress'),label='Estimating…'
+ if(j.done){bar.hidden=true;label=j.count?'Clips ready':'Ended'}
+ else if(j.stage==='Queued')label='Waiting in queue'
+ else if(j.live){
+  label=j.nextPass>now?'Next scan in '+clock(j.nextPass-now):'Processing live video'
+  bar.value=Math.max(0,100-100*(j.nextPass-now)/(j.scanInterval||180))
+ }else if(j.downloadEta){label='Download · '+clock(j.downloadEta-now)+' left'}else if(j.eta){
+  label=j.eta>now?'≈ '+clock(j.eta-now)+' left':'Updating estimate…'
+  bar.value=j.progress
+ }else if(j.started)label=clock(now-j.started)+' elapsed'
+ el.querySelector('time').textContent=label
+ if(!j.done&&!j.stop){
+  const b=document.createElement('button')
+  b.textContent='Stop';b.onclick=()=>post('stop',id);el.append(b)
+ }
+ if(j.count){
+  const b=document.createElement('button')
+  b.textContent='View clips'
+  b.onclick=()=>{$('#filter').value=j.source;filter();$('#grid').scrollIntoView({behavior:'smooth'})}
+  el.append(b)
+ }
+ $('#jobs').append(el)
+}
+async function changeWatch(data){
+ const error=$('#watchError')
+ error.textContent=''
+ try{
+  const r=await post('watch',JSON.stringify(data))
+  if(r.ok){refresh();return true}
+  error.textContent=r.status===409?'Channel already added.':r.status===400?'Use a channel link like youtube.com/@handle, kick.com/name or twitch.tv/name.':'Could not save channels on this PC.'
+ }catch{error.textContent='Could not reach Cutline.'}
+}
+$('#watch').onsubmit=async e=>{
+ e.preventDefault()
+ if(await changeWatch({action:'add',url:$('#channel').value,limit:Number($('#watchLimit').value)||null,layout:$('#watchLayout').value}))e.target.reset()
+}
+let previousChannels=''
+function showChannels(rows){
+ const key=JSON.stringify(rows)
+ if(previousChannels===key)return
+ previousChannels=key
+ $('#channels').replaceChildren()
+ for(const c of rows){
+  const el=document.createElement('div')
+  el.className='job'
+  el.innerHTML='<div><strong></strong><small></small></div>'
+  el.querySelector('strong').textContent=c.platform+' · '+decodeURIComponent(c.url.split('/').filter(Boolean).slice(c.platform==='YouTube'?-2:-1)[0])
+  const checked=c.checked?' · Checked '+new Date(c.checked*1000).toLocaleTimeString():''
+  el.querySelector('small').textContent=c.status+' · '+(c.limit?c.limit+' max per stream':'All highlights')+checked
+  const layout=document.createElement('select')
+  layoutOptions(layout,c.layout||'auto')
+  layout.setAttribute('aria-label','Layout for '+c.url)
+  layout.onchange=async()=>{if(!await changeWatch({action:'layout',id:c.id,layout:layout.value}))layout.value=c.layout||'auto'}
+  el.append(layout)
+  for(const action of [c.enabled?'Pause':'Resume','Remove']){
+   const button=document.createElement('button')
+   button.textContent=action
+   button.onclick=()=>changeWatch({id:c.id,action:action.toLowerCase()})
+   el.append(button)
+  }
+  $('#channels').append(el)
+ }
+}
+let noticeTimer,trashKey=''
+function notice(text,undo){
+ clearTimeout(noticeTimer)
+ const box=$('#clipNotice')
+ box.textContent=text
+ if(undo){
+  const button=document.createElement('button')
+  button.textContent='Undo'
+  button.onclick=()=>Array.isArray(undo)?moveBatch(undo,true):moveClip(undo,true)
+  box.append(button)
+ }
+ noticeTimer=setTimeout(()=>box.replaceChildren(),9000)
+}
+async function moveClip(f,restore=false){
+ if(movingBatch)return
+ const card=document.getElementById(f)
+ if(!restore){
+  if(!card||!confirm('Move this clip and its subtitles to Trash?\n\n'+card.querySelector('strong').textContent+'\n'+card.querySelector('small').textContent+'\n'+exportTime(f)))return
+ }
+ try{
+  await transferClip(f,restore)
+  notice(restore?'Clip restored':'Clip moved to Trash',restore?null:f)
+ }catch(e){notice(e.message)}
+ refresh()
+}
+async function transferClip(f,restore){
+ const card=document.getElementById(f)
+ if(!restore&&card){
+  const video=card.querySelector('video')
+  video.pause()
+  video.removeAttribute('src')
+  video.load()
+ }
+ try{
+  const r=await post(restore?'restore':'delete',f)
+  if(!r.ok)throw new Error(r.status===412?'Save the draft locally to cancel its schedule before deleting.':r.status===409?'A file already exists at the destination.':r.status===423?'Clip is busy or locked. Close other players and try again.':'Could not move the clip. Refresh and try again.')
+ }catch(e){
+  if(!restore&&card)card.querySelector('video').src='/'+f
+  throw e
+ }
+}
+function showTrash(items){
+ const key=JSON.stringify(items)
+ if(key===trashKey)return
+ trashKey=key
+ const rows=Object.entries(items)
+ $('#trash').hidden=!rows.length
+ $('#trashCount').textContent=rows.length
+ $('#trashList').replaceChildren()
+ for(const [f,folder] of rows){
+  const row=document.createElement('div'),button=document.createElement('button')
+  const label=document.createElement('span'),purge=document.createElement('button')
+  label.textContent=folder+' · '+exportTime(f)+' · '+f.slice(-10,-4)
+  button.textContent='Restore'
+  button.onclick=()=>moveClip(f,true)
+  purge.textContent='Delete permanently'
+  purge.className='purge'
+  purge.onclick=async()=>{
+   if(!confirm('Permanently delete this clip, its subtitles and saved draft from this PC? This cannot be undone.\n\n'+folder+'\n'+f))return
+   button.disabled=purge.disabled=true
+   try{
+    const r=await fetch('/purge',{method:'POST',headers:{'X-Confirm-Delete':'permanent'},body:f})
+    notice(r.ok?'Clip permanently deleted':r.status===423?'Clip is locked. Close other players and try again.':r.status===404?'Clip is no longer in Trash.':'Could not delete this clip. Check Trash and try again.')
+   }catch{notice('Connection lost. Check Trash before trying again.')}
+   finally{button.disabled=purge.disabled=false;refresh()}
+  }
+  row.append(label,button,purge)
+  $('#trashList').append(row)
+ }
+}
+const nearby=new IntersectionObserver(entries=>{
+ for(const e of entries)if(e.isIntersecting){
+  e.target.preload='metadata'
+  nearby.unobserve(e.target)
+ }
+},{rootMargin:'300px'})
+let last='',busy=false,again=false,timer,jobKey=''
+
+const linkPanel=$('#postizPanel'), keyInput=$('#cloudKey'), linkResult=$('#linkResult'),linkButton=$('#checkLink')
+function resetLink(){
+ $('#channelChoice').hidden=true
+ $('#cloudChannel').replaceChildren()
+ linkButton.textContent=connected?'Verify connection':'Find channels'
+ linkResult.textContent=''
+}
+keyInput.oninput=resetLink
+linkPanel.onclose=()=>{keyInput.value='';resetLink()}
+$('#closeLink').onclick=()=>linkPanel.close()
+$('#postizOpen').onclick=()=>{
+ resetLink()
+ $('#cloudSetup').hidden=connected
+ linkPanel.showModal()
+}
+linkButton.onclick=async()=>{
+ const channel=$('#cloudChannel').value
+ if(!connected&&!keyInput.value.trim())return linkResult.textContent='Enter your key here on this PC.'
+ linkButton.disabled=keyInput.disabled=$('#closeLink').disabled=true
+ linkPanel.oncancel=e=>e.preventDefault()
+ linkResult.textContent='Checking Postiz...'
+ try{
+  const r=await post('postiz',JSON.stringify(connected?{}:{key:keyInput.value,channel}))
+  if(!r.ok)throw Error(({401:'Postiz rejected the key. Check your access.',409:'Channel unavailable. Reconnect using Connect Postiz.cmd.',400:'Check your key or use Connect Postiz.cmd for custom providers.'})[r.status]||'Could not reach Postiz. Try again later.')
+  const data=await r.json()
+  if(data.channels){
+   if(!data.channels.length)return linkResult.textContent='Connect a social account in Postiz first.'
+   for(const c of data.channels)$('#cloudChannel').add(new Option(c.name+' ('+c.identifier+')',c.id))
+   $('#channelChoice').hidden=false
+   linkButton.textContent='Connect channel'
+   linkResult.textContent='Choose the destination for private drafts.'
+  }else{
+   connected=true
+   keyInput.value=''
+   resetLink()
+   $('#cloudSetup').hidden=true
+   linkResult.textContent='Verified '+data.connected+(data.automatic?' · Automatic drafts enabled':' · Manual drafts only')
+   refresh()
+  }
+ }catch(e){linkResult.textContent=e.message}
+ finally{linkButton.disabled=keyInput.disabled=$('#closeLink').disabled=false;linkPanel.oncancel=null}
+}
+let connected=false,currentFile,working=false
+const modal=$('#studio'),player=$('#cutVideo'),message=$('#studioError')
+const num=id=>$(id).valueAsNumber
+function resetEdit(){
+ player.pause()
+ player.currentTime=0
+ $('#cutStart').value=0
+ $('#cutEnd').value=player.duration.toFixed(2)
+ $('#cutSplit').value=''
+ $('#seekCut').max=player.duration
+ $('#seekCut').value=0
+ $('#zoomCut').value=1
+ $('#panX').value=$('#panY').value=.5
+ previewCrop()
+}
+function previewCrop(){
+ player.style.transformOrigin=(num('#panX')*100)+'% '+(num('#panY')*100)+'%'
+ player.style.transform='scale('+num('#zoomCut')+')'
+}
+for(const id of ['#panX','#panY','#zoomCut'])$(id).oninput=previewCrop
+for(const key of ['Start','End','Split'])$('#set'+key).onclick=()=>$('#cut'+key).value=player.currentTime.toFixed(2)
+$('#resetCut').onclick=resetEdit
+$('#seekCut').oninput=()=>player.currentTime=num('#seekCut')
+player.ontimeupdate=()=>{
+ $('#position').textContent=player.currentTime.toFixed(2)+'s'
+ $('#seekCut').value=player.currentTime
+ if(player.currentTime>=num('#cutEnd'))player.pause()
+}
+$('#playCut').onclick=()=>{
+ if(!player.paused)return player.pause()
+ if(player.currentTime<num('#cutStart')||player.currentTime>=num('#cutEnd')-.01)player.currentTime=num('#cutStart')
+ player.muted=false
+ player.play()
+}
+$('#dismiss').onclick=()=>modal.close()
+modal.oncancel=e=>{if(working)e.preventDefault()}
+modal.onclose=()=>{player.pause();player.removeAttribute('src');player.load()}
+function openStudio(f,edit){
+ currentFile=f
+ for(const video of document.querySelectorAll('article video'))video.pause()
+ message.textContent=''
+ $('#cutPanel').hidden=!edit
+ $('#postPanel').hidden=edit
+ $('#studioTitle').textContent=edit?'Edit a copy':'Social draft'
+ modal.showModal()
+ if(edit){
+  $('#saveCut').disabled=true
+  player.onloadedmetadata=()=>{resetEdit();$('#saveCut').disabled=false}
+  player.src='/'+f
+ }
+}
+async function planClip(file){
+ try{
+ const r=await post('suggest',JSON.stringify({file}))
+ if(!r.ok)throw Error()
+ const d=await r.json()
+ openStudio(file,false)
+ $('#postTitle').value=d.title
+ $('#postBody').value=d.caption
+ $('#postTags').value=d.tags
+ $('#planState').textContent=planLabel(d)
+ $('#remoteDraft').disabled=!connected
+ $('#remoteDraft').checked=connected&&d.target==='postiz'&&d.status==='Scheduled'
+ $('#due').value=''
+ if(d.due&&d.status==='Scheduled'){
+  const date=new Date(d.due*1000)
+  $('#due').value=new Date(date-date.getTimezoneOffset()*60000).toISOString().slice(0,16)
+ }
+ $('#planHelp').textContent='Keep Cutline running. Local drafts become Ready at the selected time. Save locally cancels a pending schedule. '+(connected?'Leave time blank to send a Postiz draft now.':'Run connect.py to enable Postiz.')
+ }catch{notice('Could not open draft. Check if the clip is busy.')}
+}
+function postFields(){
+ return {title:$('#postTitle').value.trim(),caption:$('#postBody').value.trim(),tags:$('#postTags').value.trim()}
+}
+$('#copyPost').onclick=async()=>{
+ try{await navigator.clipboard.writeText(Object.values(postFields()).filter(Boolean).join('\n\n'));message.textContent='Copied'}
+ catch{message.textContent='Clipboard unavailable. Select and copy the text.'}
+}
+async function submitStudio(path,fields,ok){
+ if(working)return
+ working=true
+ modal.querySelectorAll('button,input,textarea').forEach(el=>el.disabled=true)
+ player.pause()
+ message.textContent=path==='edit'?'Exporting copies…':'Saving…'
+ try{
+  const r=await post(path,JSON.stringify({file:currentFile,...fields}))
+  if(!r.ok)throw Error(r.status===423?'Clip is busy. Try again shortly.':r.status===400?'Check the time range and required fields.':'Could not save changes. Check the clip and free disk space.')
+  modal.close()
+  notice(ok)
+  last=''
+  refresh()
+ }catch(e){message.textContent=e.message}
+ finally{
+  working=false
+  modal.querySelectorAll('button,input,textarea').forEach(el=>el.disabled=false)
+  $('#remoteDraft').disabled=!connected
+ }
+}
+$('#saveCut').onclick=()=>submitStudio('edit',{start:num('#cutStart'),end:num('#cutEnd'),split:$('#cutSplit').value?num('#cutSplit'):null,zoom:num('#zoomCut'),x:num('#panX'),y:num('#panY')},'Edited copies saved in the source folder')
+$('#savePost').onclick=()=>submitStudio('plan',postFields(),'Draft saved locally')
+$('#schedulePost').onclick=()=>{
+ const remote=$('#remoteDraft').checked
+ const due=$('#due').value?new Date($('#due').value).getTime():null
+ if((!remote&&!due)||(due&&due<=Date.now()))return message.textContent='Choose a future time.'
+ if(remote&&!confirm('Upload this clip and text to the connected Postiz channel as a draft '+(due?'at the selected time':'now')+'?'))return
+ submitStudio('plan',{...postFields(),target:remote?'postiz':'local',due:(due||Date.now())/1000,confirmed:remote},'Draft queued')
+}
+function planLabel(d){
+ return d.status+(d.target==='postiz'?' · Postiz':'')+(d.due?' · '+new Date(d.due*1000).toLocaleString():'')
+}
+function renderPlans(entries){
+ const list=$('#planner div')
+ list.replaceChildren()
+ for(const [f,m] of entries.filter(([,m])=>m.social&&m.social.status!=='Suggested').sort((a,b)=>(a[1].social.due||Infinity)-(b[1].social.due||Infinity))){
+  const btn=document.createElement('button')
+  btn.textContent=planLabel(m.social)+' · '+m.social.title
+  btn.onclick=()=>planClip(f)
+  list.append(btn)
+ }
+ $('#planner').hidden=!list.children.length
+ $('#planner summary').textContent='Draft planner · '+list.children.length
+}
+async function refresh(){
+ if(busy){again=true;return}
+ clearTimeout(timer)
+ let delay=4000
+ busy=true
+ try{
+ const s=await (await fetch(last?'/state?revision='+encodeURIComponent(last):'/state',{signal:AbortSignal.timeout(12000)})).json()
+ showChannels(s.channels||[])
+ $('#status').textContent='●  Local studio  ·  '+(s.postiz?'Postiz drafts enabled':'Saving on this PC')
+ const active=Object.values(s.jobs).some(j=>!j.done)
+ if(active)delay=1000
+ const jobsNow=active?'':JSON.stringify(s.jobs)
+ if(active||jobsNow!==jobKey){
+  $('#jobs').replaceChildren()
+  for(const [id,j] of Object.entries(s.jobs).reverse())showJob(id,j,s.now)
+  jobKey=jobsNow
+ }
+ connected=s.postiz
+ $('#postizOpen').textContent=connected?'Check Postiz':'Connect Postiz'
+ if(!s.clips)return
+ showTrash(s.trash||{})
+ const entries=Object.entries(s.clips)
+ renderPlans(entries)
+ $('#empty').hidden=!!entries.length
+ $('#count').textContent=entries.length||''
+ const sel=$('#filter'),old=sel.value
+ sel.length=1
+ const seen=new Map()
+ $('#folders').replaceChildren()
+ for(const [f,m] of entries){
+  if(!seen.has(m.source))seen.set(m.source,[])
+  seen.get(m.source).push([f,m])
+ }
+ for(const [src,group] of seen){
+  const [f,m]=group[0]
+  const total=group.length+' clip'+(group.length===1?'':'s')
+  const option=new Option(m.title+' · '+total,src)
+  option.dataset.folder=m.folder
+  sel.add(option)
+  const button=document.createElement('button')
+  button.dataset.source=src
+  button.innerHTML='<strong></strong><small></small><small></small>'
+  button.firstChild.textContent=m.title
+  button.children[1].textContent=(m.kind||'Stream')+' · '+total
+  button.lastChild.textContent='Latest export · '+exportTime(f)
+  button.onclick=()=>{sel.value=sel.value===src?'':src;filter()}
+  $('#folders').append(button)
+ }
+ for(const card of [...$('#grid').children])if(!s.clips[card.id]){
+  nearby.unobserve(card.querySelector('video'))
+  card.remove()
+ }
+ for(const [f,m] of entries.reverse()){
+  const src=m.source,title=m.title
+  let a=document.getElementById(f)
+  if(!a){
+   a=document.createElement('article');a.id=f
+   a.innerHTML='<video controls playsinline preload="none" style="aspect-ratio:9/16"></video><strong></strong><small></small><p></p><a download>Save MP4 ↓</a>'
+   const pick=document.createElement('label')
+   pick.className='pick'
+   pick.innerHTML='<input type="checkbox">Select clip'
+   pick.firstChild.setAttribute('aria-label','Select clip '+exportTime(f)+' '+f.slice(-10,-4))
+   pick.firstChild.onchange=syncSelection
+   a.prepend(pick)
+   a.querySelector('video').src=a.querySelector('a').href='/'+f
+   $('#grid').prepend(a)
+   nearby.observe(a.querySelector('video'))
+  }
+  a.dataset.source=src
+  if(m.english&&!a.querySelector('track')){
+   const track=document.createElement('track')
+   track.kind='subtitles';track.srclang='en';track.label='English'
+   track.src='/'+f.replace('.mp4','.en.vtt')
+   a.querySelector('video').append(track)
+   const download=document.createElement('a')
+   download.href=track.src;download.download='';download.textContent='English subtitles ↓'
+   a.append(download)
+  }
+  if(!a.querySelector('.deleteClip')){
+   const tools=document.createElement('div')
+   tools.className='tools'
+   tools.innerHTML='<button>Edit clip</button><button>Social draft</button>'
+   tools.firstChild.onclick=()=>openStudio(f,true)
+   tools.lastChild.onclick=()=>planClip(f)
+   a.append(tools)
+   const remove=document.createElement('button')
+   remove.className='deleteClip'
+   remove.textContent='Delete clip'
+   remove.onclick=()=>moveClip(f)
+   a.append(remove)
+  }
+  a.querySelector('strong').textContent=(m.edited?'Edited · ':'')+title
+  a.querySelector('small').textContent=(m.start==null?'Offset unknown':(m.kind==='Live'?'From capture start · ':'')+clock(m.start)+' – '+clock(m.start+m.duration))+' · '+(m.duration||'?')+'s'
+  a.querySelector('p').textContent=exportTime(f)+' · '+(m.layout?m.layout+' · ':'')+(m.captionGap>=5?'Caption gap '+m.captionGap+'s · ':'')+(m.excerpt||'')
+ }
+ sel.hidden=!entries.length
+ sel.value=seen.has(old)?old:''
+ filter()
+ last=s.revision||''
+ }catch{$('#status').textContent='Disconnected · reopen Start Clipping'}
+ finally{
+  busy=false
+  timer=setTimeout(refresh,again?0:document.hidden?30000:delay)
+  again=false
+ }
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
+refresh()
+</script></html>

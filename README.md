@@ -1,0 +1,157 @@
+<div align="center">
+
+![Cutline — Long stream. Short highlights. A waveform turns into a captioned vertical video.](docs/cutline.svg)
+
+# Cutline Clipping Studio
+
+**A local video studio for YouTube, Kick and Twitch.**<br>
+Follow a creator, clip a live broadcast, or turn a two-hour podcast into a handful of vertical highlights.
+
+[Quick start](#quick-start) · [How it works](#how-it-works) · [Live results](#live-results) · [Field guide](docs/guide.md)
+
+</div>
+
+---
+
+## One link, three ways to cut
+
+| What you have | What to do | What Cutline does |
+| :-- | :-- | :-- |
+| 🎙️ **A long podcast** | Paste the recording and ask for **5** clips. | Scans the recording, compares candidates across the episode and picks up to five moments. |
+| 🔴 **A creator who goes live** | Add their channel once under **Auto-clip channels**. | Checks about once a minute while Cutline runs, starts capturing when it detects a broadcast and remembers which broadcasts it has seen. |
+| 🎮 **A stream you missed** | Paste the replay URL. Leave the count blank for as many clips as possible. | Exports non-overlapping candidates as it scans. Supported Kick replays use a lower-bandwidth first pass. |
+
+> **Want the strongest three moments from a replay?** Enter `3`. A count gives Cutline a reason to compare distant moments before exporting. On a live broadcast, the same number is a stopping point. Cutline can only judge what it has captured so far.
+
+## Quick start
+
+Cutline runs on Windows and opens in your browser. The tested setup uses **Python 3.13** and **Node.js 22** on PATH. A compatible NVIDIA GPU is optional.
+
+**1. Get the studio.** [Download the ZIP](https://github.com/DvCud/Cutline-clipping-studio/archive/refs/heads/main.zip) and extract it, or use PowerShell.
+
+```powershell
+git clone https://github.com/DvCud/Cutline-clipping-studio.git
+cd Cutline-clipping-studio
+.\Start Clipping.cmd
+```
+
+**2. Launch.** If you downloaded the ZIP, double-click **Start Clipping.cmd**. The launcher installs dependencies and downloads face-tracking assets. The first transcription may also download a speech model. Keep the console open.
+
+**3. Make your first cut.** Open [Cutline on this PC](http://127.0.0.1:8741/), paste a public HTTPS video link, enter `2`, leave **Smart** selected and press **Make clips**. Watch progress beside the source, then play the results under **Your clips**.
+
+No Postiz account or paid AI API key is required to clip locally. Use media you have permission to process.
+
+## How it works
+
+### 01 · Find the moment
+
+A loud microphone alone makes a poor highlight reel. Cutline also looks for speech, pauses, topic changes and scene transitions. Where available, YouTube chat bursts and replay heatmaps add audience signals. For limited recording jobs, the ranking discourages nearby moments and repeated topics.
+
+### 02 · Keep the action in frame
+
+| Smart layout | What you see in the 9:16 export |
+| :-- | :-- |
+| **Gaming and watch parties** | A detected facecam above the gameplay, with manual corner presets for unusual overlays. |
+| **Interviews and podcasts** | Portrait crops that follow likely speakers using face position, mouth movement and speech timing. |
+| **Uncertain shots** | The full picture over a blurred background so important context stays visible. |
+
+### 03 · Caption the way people speak
+
+> **Spoken Hindi + English**　अगर मैं आया तो 930
+> **On screen**　Agar main aaya to 930
+
+Cutline writes Hindi in Latin letters alongside English, checks for repeated phrases and timing problems, and includes gaming vocabulary for mixed-language conversations. Captioned clips get an SRT file. When Hindi is detected and translation succeeds, a separate English WebVTT track is available from the player’s **CC** menu.
+
+### 04 · Finish in the dashboard
+
+- **Edit a copy.** Trim, split, zoom and reposition the frame. Subtitle files are retimed, and the original stays intact.
+- **Keep each stream together.** Filter by source, preview clips, download MP4s or open a dated folder with a timestamp index and clip count.
+- **Clean up in batches.** Select clips or all visible results, move them to Trash and undo the batch. Permanent deletion requires a separate confirmation per clip.
+- **Prepare a social draft.** Edit locally suggested titles, captions and hashtags. Schedule a local draft or send a private draft to a connected Postiz channel.
+
+## Live results
+
+One two-clip run on a live Kick broadcast produced the following results. Both exports used speaker tracking and 720 × 1280 video.
+
+| First clip ready | Both clips ready | Clip lengths | Subtitle cues |
+| :--: | :--: | :--: | :--: |
+| **79.31 s** | **126.56 s** | 33.63 s · 39.54 s | 26 each |
+
+These are observations from one machine and broadcast. Capture and processing overlap. Both clips ended mid-thought, so preview the cuts before sharing. Overlapping voices, noise and fast camera changes can also affect captions and framing.
+
+## Inside a stream folder
+
+```text
+Clips/
+└── 2026-12-19 19-30-00 - Friday Finals [abc123]/
+    ├── Clip index.txt                   Total clips and source timestamps
+    ├── 20261219-193120-a1b2c3.mp4       Vertical video with burned-in captions
+    ├── 20261219-193120-a1b2c3.srt       Timed captions
+    ├── 20261219-193120-a1b2c3.en.vtt    Optional English track
+    └── 20261219-193120-a1b2c3.json      Source, layout and draft details
+```
+
+Live timestamps start when capture begins. Keep the JSON files next to the MP4s so the dashboard can reconstruct the library.
+
+<details>
+<summary><strong>Operating notes and troubleshooting</strong></summary>
+
+- **A live clip has not appeared yet.** Cutline checks roughly 42-second windows and waits for recognized speech. The live timer counts down to a scan. Recording timers estimate remaining work.
+- **A long video is downloading first.** YouTube recordings of ten minutes or longer can require full temporary tracks. Leave disk space for the recording and exports.
+- **The source is unavailable.** Check that the link is public and playable in your region. Platform changes and access restrictions can interrupt downloads.
+- **A crop looks wrong.** Try Full frame or a fixed facecam corner. Zooming an existing export can crop its burned-in captions.
+- **The dashboard is closed.** Monitoring and scheduling continue while the local server runs. Closing the console stops the server.
+
+See the [field guide](docs/guide.md) for layout settings, recording modes, caption checks and draft scheduling.
+
+</details>
+
+<details>
+<summary><strong>Privacy and optional Postiz setup</strong></summary>
+
+Cutline serves the dashboard on loopback. Speech recognition, ranking and rendering run locally. Fetching media, available chat activity, software packages and model files requires network access.
+
+Use **Connect Postiz** to choose a Postiz Cloud channel. For self-hosted servers, run **Connect Postiz.cmd**. Local scheduled drafts become Ready while the app is running. A Postiz draft uploads the video and text to the connected service. **Public posting is disabled.**
+
+The API key is stored in plain text in `postiz.json`. Keep it private. Remove that file to disconnect. Git ignores credentials, the watchlist, media, logs, model caches and temporary captures.
+
+</details>
+
+<details>
+<summary><strong>CLI, development and tests</strong></summary>
+
+With the studio running, use another PowerShell window in the project folder.
+
+```powershell
+python clip.py
+python clip.py -n 2 "https://www.youtube.com/watch?v=VIDEO_ID"
+python workflow.py
+```
+
+Replace `VIDEO_ID` with a public video ID. Omit `-n 2` for unlimited candidates. The workflow report shows recent processing steps and timings.
+
+After the launcher has installed dependencies, run the checks from the repository root.
+
+```powershell
+python -m unittest discover
+node tests/bulk_controls.cjs
+python smoke.py
+```
+
+| Area | Start here |
+| --- | --- |
+| Dashboard and local server | [index.html](index.html) · [app.py](app.py) |
+| Capture and monitoring | [monitor.py](monitor.py) · [recording.py](recording.py) · [kick_replay.py](kick_replay.py) |
+| Ranking and framing | [highlights.py](highlights.py) · [signals.py](signals.py) · [framing.py](framing.py) |
+| Speech and captions | [speech_engine.py](speech_engine.py) · [hinglish.py](hinglish.py) · [gaming_speech.py](gaming_speech.py) |
+| Library, edits and drafts | [library.py](library.py) · [studio.py](studio.py) · [postiz_link.py](postiz_link.py) |
+
+</details>
+
+---
+
+### Built with
+
+[yt-dlp](https://github.com/yt-dlp/yt-dlp) for media access · [FFmpeg](https://ffmpeg.org/) for processing · [faster-whisper](https://github.com/SYSTRAN/faster-whisper) for speech · [MediaPipe](https://github.com/google-ai-edge/mediapipe) for face landmarks · [Postiz](https://github.com/gitroomhq/postiz-app) for optional social drafts.
+
+The topic boundary algorithm in [topics.py](topics.py) adapts [ClipsAI](https://github.com/ClipsAI/clipsai). Its [MIT license and attribution](ClipsAI-LICENSE.txt) are included.

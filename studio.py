@@ -1,0 +1,164 @@
+"""Local clip edits and draft planning. No public publishing routes."""
+import json,math,re,threading,time,uuid
+import library, captions
+
+busy=set()
+encode_slot=threading.Semaphore(1)
+
+def clip(root,name):
+    if not isinstance(name,str) or not library.NAME.fullmatch(name): raise ValueError
+    p=library.lookup(root,name)
+    if p.parent==root or not p.is_file() or p.resolve()!=p or p.with_suffix('.json').is_symlink():
+        raise FileNotFoundError
+    if name in busy or name in library.pending_exports: raise PermissionError
+    return p
+
+def write(p,m):
+    tmp=p.with_suffix('.'+uuid.uuid4().hex+'.tmp')
+    tmp.write_text(json.dumps(m),encoding='utf8')
+    tmp.replace(p.with_suffix('.json'))
+    library.invalidate()
+
+def suggest(m):
+    title=re.sub(r'\s*\d{4}-\d\d-\d\d \d\d:\d\d$','',m.get('title','')).strip()
+    excerpt=' '.join(m.get('excerpt','').split())
+    topic=re.split(r'\s+[|·]\s+',title)[0][:80]
+    hook=next((s for s in re.split(r'(?<=[?!.])\s+',excerpt) if 16<=len(s)<=75),None)
+    tags=['#Shorts','#Highlights']
+    for term,tag in [('valorant|lcq|vct','Valorant'),('bgmi|pubg','BGMI'),('podcast','Podcast'),('gaming|gameplay|esports','Gaming'),('watch ?party','WatchParty')]:
+        if re.search(term,title+' '+excerpt,re.I): tags.append('#'+tag)
+    if m.get('english'): tags.append('#Hinglish')
+    return dict(title=hook or topic or 'Stream highlight',caption=(topic if hook else excerpt) or title,
+                tags=' '.join(tags),status='Suggested',due=None,target='local')
+
+def save(root,data,config):
+    with library.lock:
+        p=clip(root,data['file'])
+        m=library.read_meta(p)
+        if not m: raise ValueError
+        fields={}
+        for k,limit in [('title',100),('caption',2000),('tags',300)]:
+            v=data[k]
+            if not isinstance(v,str) or len(v)>limit: raise ValueError
+            fields[k]=v.strip()
+        if not fields['title']: raise ValueError
+        due=data.get('due')
+        target=data.get('target','local')
+        if target not in ('local','postiz'): raise ValueError
+        if due is not None and (type(due) not in (int,float) or not math.isfinite(due) or not 0<due<32503680000):
+            raise ValueError
+        if target=='postiz':
+            if not config.exists() or due is None or data.get('confirmed') is not True: raise ValueError
+            fields['channel']=json.loads(config.read_text('utf-8-sig'))['channel']
+        fields.update(target=target,due=due,status='Scheduled' if due else 'Saved')
+        m['social']=fields
+        write(p,m)
+
+def tick(root,config,send):
+    catalog=library.snapshot(root)['clips']
+    for name,m in catalog.items():
+        item=m.get('social',{})
+        if name in busy: continue
+        if item.get('status')!='Scheduled' or item['due']>time.time(): continue
+        with library.lock:
+            try: p=clip(root,name)
+            except (PermissionError,FileNotFoundError): continue
+            meta=library.read_meta(p)
+            if meta.get('social')!=item: continue
+            draft=meta['social']
+            if draft['target']=='local':
+                draft['status']='Ready'
+                write(p,meta)
+                continue
+            draft['status']='Sending'
+            write(p,meta)
+            busy.add(name)
+        try:
+            text='\n\n'.join(draft[k] for k in ('title','caption','tags') if draft[k])
+            send(p,text,expected=draft['channel'])
+            draft['status']='Sent to Postiz'
+        except Exception:
+            draft['status']='Check Postiz before retrying'
+        finally:
+            with library.lock:
+                busy.discard(name)
+                write(p,meta)
+
+def scheduler(root,config,send):
+    while True:
+        try: tick(root,config,send)
+        except Exception as exc: print('Draft planner',type(exc).__name__,flush=True)
+        time.sleep(5)
+
+def retime(src,dest,start,end):
+    if not src.is_file(): return ''
+    vtt=src.suffix=='.vtt'
+    def stamp(t):
+        mins,ms=divmod(round(t*1000),60000)
+        return f'{mins//60:02}:{mins%60:02}:{ms//1000:02}'+('.' if vtt else ',')+f'{ms%1000:03}'
+    def seconds(t):
+        h,m,s=t.replace(',','.').split(':')
+        return int(h)*3600+int(m)*60+float(s)
+    cues=[]
+    for block in re.split(r'\n\s*\n',src.read_text('utf-8-sig').strip()):
+        lines=block.splitlines()
+        for i,line in enumerate(lines):
+            if ' --> ' not in line: continue
+            a,b=map(seconds,line.split(' --> '))
+            a,b=max(a,start),min(b,end)
+            if b-a>.01: cues.append((stamp(a-start),stamp(b-start),'\n'.join(lines[i+1:])))
+            break
+    if not cues: return ''
+    content='WEBVTT\n\n' if vtt else ''
+    for i,(a,b,t) in enumerate(cues,1):
+        content+=('' if vtt else f'{i}\n')+f'{a} --> {b}\n{t}\n\n'
+    dest.write_text(content,'utf8')
+    return ' '.join(t for _,_,t in cues)[:150]
+
+def edit(root,data,ff):
+    import av
+    with library.lock:
+        p=clip(root,data['file'])
+        busy.add(p.name)
+    created=[]
+    try:
+        with av.open(str(p)) as stream: duration=stream.duration/1e6
+        start,end,zoom,x,y=[float(data[k]) for k in ('start','end','zoom','x','y')]
+        if not (0<=start<=end-1 and end<=duration+.15 and 1<=zoom<=2 and 0<=x<=1 and 0<=y<=1): raise ValueError
+        end=min(end,duration)
+        split=data.get('split')
+        ranges=[(start,end)]
+        if split is not None:
+            if not start+1<=split<=end-1: raise ValueError
+            ranges=[(start,split),(split,end)]
+        with encode_slot:
+            for a,b in ranges:
+                dest=p.parent/(time.strftime('%Y%m%d-%H%M%S-')+uuid.uuid4().hex[:6]+'.mp4')
+                tmp=dest.with_suffix('.part.mp4')
+                created.append(dest)
+                with library.lock: library.pending_exports.add(dest.name)
+                vf=f'crop=trunc(iw/{zoom}/2)*2:trunc(ih/{zoom}/2)*2:(iw-ow)*{x}:(ih-oh)*{y},scale=720:1280,setsar=1'
+                ff('-ss',str(a),'-i',p,'-t',str(b-a),'-vf',vf,'-c:v','libx264','-preset','veryfast','-crf','19','-c:a','aac','-movflags','+faststart',tmp)
+                m=library.read_meta(p)
+                m.pop('social',None)
+                excerpt=retime(p.with_suffix('.srt'),dest.with_suffix('.srt'),a,b)
+                english=retime(p.with_suffix('.en.vtt'),dest.with_suffix('.en.vtt'),a,b)
+                m.update(start=round(m['start']+a,2) if m.get('start') is not None else None,duration=round(b-a,2),
+                         derivedFrom=p.name,edited=True,english=bool(english),excerpt=excerpt)
+                m['captionGap']=captions.longest_gap(dest.with_suffix('.srt'),b-a)
+                m['social']=suggest(m)
+                dest.with_suffix('.json').write_text(json.dumps(m),'utf8')
+            with library.lock:
+                for dest in created: dest.with_suffix('.part.mp4').replace(dest)
+                library.summary(p.parent)
+        return [d.name for d in created]
+    except Exception:
+        for dest in created:
+            for ext in ['.part.mp4','.srt','.en.vtt','.json','.mp4']:
+                dest.with_suffix(ext).unlink(missing_ok=True)
+        raise
+    finally:
+        with library.lock:
+            busy.discard(p.name)
+            for dest in created: library.pending_exports.discard(dest.name)
+            library.invalidate()
