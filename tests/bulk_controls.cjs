@@ -16,7 +16,12 @@ const ctx=vm.createContext({$,document:{
  querySelectorAll:()=>cards.filter(c=>!c.hidden).map(c=>c.box),
  getElementById:id=>cards.find(c=>c.id===id)
 },confirm:()=>confirmed,notice:(msg,items)=>{info=msg;undo=items},refresh(){},
- post:async(path,id)=>{calls.push([path,id]);return id==='b'?{ok:false,status:412}:{ok:true}}})
+ post:async(path,data)=>{
+  assert.equal(path,'batch')
+  const {files,restore}=JSON.parse(data)
+  files.forEach(id=>calls.push([restore?'restore':'delete',id]))
+  return {ok:true,json:async()=>({moved:files.filter(f=>f!=='b'),failed:files.includes('b')?{b:'scheduled'}:{}})}
+ }})
 vm.runInContext(js.slice(js.indexOf('function filter()'),js.indexOf('function showJob('))+
  js.slice(js.indexOf('async function transferClip'),js.indexOf('function showTrash')),ctx)
 async function run(){

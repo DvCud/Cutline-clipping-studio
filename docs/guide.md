@@ -36,3 +36,17 @@ Run **Connect Postiz.cmd** to enable private drafts. New connections ask whether
 **Connect Postiz** in the dashboard lists available Postiz Cloud channels after you enter a key. Choose a channel to save the connection locally in postiz.json. **Check Postiz** verifies access without uploading. Dashboard connections use manual drafts. Keep the key private and out of chat. New clips flag subtitle gaps of five seconds or longer, which may include silence.
 
 For several clips, choose **Select clip** on each card or **Select all visible** after filtering by source. **Move to Trash** asks once for the group. Undo restores the successful moves. Hidden cards are deselected when switching filters. Permanent deletion stays individual in Trash.
+
+## Quality checks and the caption editor
+
+Live capture can reuse up to ten seconds of unused context from the previous section. When possible the ranking favors a shorter complete answer over a fragment. Speech detection checks for unsupported gaps before export. The recognition model retries up to two uncovered regions per pass. A separate check trims suspect closing fragments. The Needs review filter appears when new clips have flagged issues. Review flags are heuristics. They do not guarantee accuracy.
+
+Choose **Captions & glossary** to add creator-specific spellings, one per line, such as `mouse pad = Mousepad`. Save settings for future jobs or edit the timed words and use **Rebuild captions**. Rebuilding replaces the MP4 captions and SRT locally without downloading again. The English VTT stays unchanged. Rebuilding requires a clean master and a clip without a pending schedule. Existing legacy exports and edited copies may lack masters.
+
+New captioned clips retain a clean, silent vertical video beside the main MP4 for seven days by default. The original MP4 supplies audio during caption rebuilding. The studio-wide retention setting accepts 0–90 days. Zero expires the masters at the next cleanup and disables new ones. Active library cleanup runs on startup and hourly. Trash retains the whole bundle until restoration or permanent deletion.
+
+## Recovery and storage
+
+The local SQLite file `work/cutline.sqlite3` contains active jobs, source URLs, export checkpoints, temporary recording candidates, creator terms and retention settings. Keep it private and preserve it when cleaning temporary files. Queued jobs resume on startup. Completed live pieces can be recovered if their files remain readable. Previously processed six-minute podcast sections can reuse cached rankings, though source tracks may need downloading again. Some replay paths can rescan. Offline time cannot be recovered from a live feed. Stopping a job deliberately cancels recovery. **Run again** starts a separate job after completion.
+
+There are two concurrent processing slots, serialized speech access, one encoder slot, a 1 GiB free-space check and a live backlog limit. Large recordings require more than the minimum. Use **Repair Cutline.cmd** with the app closed to reinstall runtime and tracking dependencies. This does not install optional GPU speech models.

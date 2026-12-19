@@ -73,6 +73,15 @@ dialog input[type=range]{accent-color:#28744f;padding:0}
 #bulk button{padding:9px 12px}
 #bulkDelete{color:white;background:#a23632;border:0}
 #bulkDelete:disabled{background:#e8eae7;color:#657067;cursor:default}
+
+#wordRows{max-height:38vh;overflow:auto}
+#wordRows div{display:grid;grid-template-columns:1fr 1fr 2fr;gap:6px}
+#wordRows input{padding:6px}
+#reviewOnly[aria-pressed=true]{background:#ffe5b2}
+#reviewOnly{margin-bottom:12px}
+#moreSources,#moreClips{margin:12px auto}
+#bulk small{overflow-wrap:anywhere}
+#grid article .correct{width:100%;margin-top:8px}
 </style>
 <main><header><b><i></i>Cutline</b><div><small id="status">Local studio</small> <button id="postizOpen">Connect Postiz</button></div></header>
 <div class="hero"><svg viewBox="0 0 500 300" aria-hidden="true"></svg>
@@ -102,14 +111,25 @@ dialog input[type=range]{accent-color:#28744f;padding:0}
 <p>Clips stay on this PC until you restore or permanently delete them.</p>
 <div id="trashList"></div></details>
 <div id="empty"><strong>Your first highlight will appear here</strong><p>Keep the app running. Live scans start after about 42 seconds and wait for clear speech.</p></div>
-<div id="folders"></div><select hidden id="filter" aria-label="Filter clips by source"><option value="">All sources</option></select><details hidden id="planner"><summary>Draft planner</summary><div></div></details>
+<button id="reviewOnly" aria-pressed="false">Needs review</button>
+<div id="folders"></div><button hidden id="moreSources">More folders</button><select hidden id="filter" aria-label="Filter clips by source"><option value="">All sources</option></select><details hidden id="planner"><summary>Draft planner</summary><div></div></details>
 <div id="bulk" hidden>
  <label><input type="checkbox" id="pickAll">Select all visible</label>
  <small id="bulkCount" role="status"></small>
  <button id="clearPicks">Clear selection</button>
  <button id="bulkDelete" disabled>Move to Trash</button>
 </div>
-<div id="grid"></div></main>
+<div id="grid"></div><button hidden id="moreClips">Show more clips</button></main>
+<dialog id="captionPanel" aria-labelledby="ccTitle">
+<section><h2 id="ccTitle">Caption studio</h2><button id="closeCC">Close</button></section>
+<label>Creator glossary · one correction per line<textarea id="ccTerms" rows="3" placeholder="neon = N3ON"></textarea></label>
+<label>Keep clean video for all creators (0–90 days)<input id="ccDays" type="number" min="0" max="90"></label>
+<small>Zero disables new masters and expires existing ones at cleanup. Corrections apply to future clips from this creator.</small>
+<p id="ccHelp"></p>
+<div id="wordRows"></div>
+<div class="tools"><button id="saveTerms">Save settings</button><button id="saveCC">Rebuild captions</button></div>
+<p id="ccStatus" role="status"></p>
+</dialog>
 
 <dialog id="postizPanel" aria-labelledby="linkTitle">
 <section><h2 id="linkTitle">Postiz drafts</h2><button id="closeLink">Close</button></section>
@@ -173,7 +193,7 @@ $('form').onsubmit=async e=>{
  e.preventDefault()
  const limit=$('#limit').value
  const r=await post('start',JSON.stringify({url:$('#url').value,limit:limit?Number(limit):null,layout:$('#layout').value}))
- $('#err').textContent=r.ok?'':'Enter an HTTPS YouTube, Twitch or Kick link and a positive whole number, or leave the count blank.'
+ $('#err').textContent=r.ok?'':r.status===409?'Already queued or recording.':r.status===507?'Free at least 1 GiB before clipping.':r.status===429?'Queue full. Wait for an export.':'Enter an HTTPS YouTube, Twitch or Kick link and a positive whole number, or leave the count blank.'
  if(r.ok)e.target.reset()
  refresh()
 }
@@ -186,6 +206,12 @@ function exportTime(f){
  return f.slice(0,4)+'-'+f.slice(4,6)+'-'+f.slice(6,8)+' · '+f.slice(9,11)+':'+f.slice(11,13)+':'+f.slice(13,15)
 }
 function filter(){
+ if(typeof loadedSource!=='undefined'&&loadedSource!==$('#filter').value){
+  loadedSource=$('#filter').value
+  clipLimit=24
+  last=''
+  refresh()
+ }
  const selected=$('#filter').value
  for(const button of $('#folders').children)button.setAttribute('aria-pressed',button.dataset.source===selected)
  const visible=[...$('#grid').children].filter(el=>!selected||el.dataset.source===selected)
@@ -236,13 +262,26 @@ async function moveBatch(files,restore=false){
  syncSelection()
  const moved=[],errors=new Set()
  try{
-  for(const file of files){
+  for(let i=0;i<files.length;i+=300){
+   const group=files.slice(i,i+300)
+   if(!restore)for(const f of group){
+    const video=document.getElementById(f)?.querySelector('video')
+    if(video){video.pause();video.removeAttribute('src');video.load()}
+   }
    try{
-    await transferClip(file,restore)
-    moved.push(file)
-    const card=document.getElementById(file)
-    if(card)card.querySelector('.pick input').checked=false
+    const response=await post('batch',JSON.stringify({files:group,restore}))
+    if(!response.ok)throw Error('Batch unavailable')
+    const result=await response.json()
+    moved.push(...result.moved)
+    for(const reason of Object.values(result.failed))errors.add(reason)
+    if(result.indexPending)errors.add('Index update pending')
    }catch(e){errors.add(e.message)}
+   for(const f of group){
+    const card=document.getElementById(f)
+    if(!card)continue
+    if(moved.includes(f))card.querySelector('.pick input').checked=false
+    else if(!restore)card.querySelector('video').src='/'+f
+   }
   }
   const failed=files.length-moved.length
   const result=moved.length+(restore?' restored':' moved to Trash')
@@ -283,6 +322,16 @@ function showJob(id,j,now){
  if(!j.done&&!j.stop){
   const b=document.createElement('button')
   b.textContent='Stop';b.onclick=()=>post('stop',id);el.append(b)
+ }
+ if(j.done&&j.url&&!j.watch){
+  const rerun=document.createElement('button')
+  rerun.textContent='Run again'
+  rerun.onclick=async()=>{
+   const res=await post('start',JSON.stringify({url:j.url,layout:j.layout,limit:j.limit}))
+   if(!res.ok)notice(res.status===409?'Already queued':'Could not start another run')
+   refresh()
+  }
+  el.append(rerun)
  }
  if(j.count){
   const b=document.createElement('button')
@@ -404,6 +453,7 @@ function showTrash(items){
 }
 const nearby=new IntersectionObserver(entries=>{
  for(const e of entries)if(e.isIntersecting){
+  if(!e.target.hasAttribute('src'))e.target.src=e.target.dataset.src
   e.target.preload='metadata'
   nearby.unobserve(e.target)
  }
@@ -574,6 +624,67 @@ function renderPlans(entries){
  $('#planner').hidden=!list.children.length
  $('#planner summary').textContent='Draft planner · '+list.children.length
 }
+let sourceLimit=12,clipLimit=24,loadedSource='',reviewOnly=false,ccName
+$('#moreSources').onclick=()=>{sourceLimit+=12;last='';refresh()}
+$('#moreClips').onclick=()=>{clipLimit+=24;last='';refresh()}
+$('#reviewOnly').onclick=()=>{
+ reviewOnly=!reviewOnly
+ $('#reviewOnly').setAttribute('aria-pressed',reviewOnly)
+ clipLimit=24;last='';refresh()
+}
+const panel=$('#captionPanel')
+$('#closeCC').onclick=()=>panel.close()
+async function editWords(file){
+ const r=await post('captions',JSON.stringify({file}))
+ if(!r.ok)return notice('Caption data unavailable or clip busy.')
+ const data=await r.json()
+ ccName=file
+ $('#ccDays').value=data.days
+ $('#ccTerms').value=Object.entries(data.terms).map(([a,b])=>a+' = '+b).join('\n')
+ $('#ccStatus').textContent=''
+ $('#ccHelp').textContent=data.editable?'Start · End · Word (seconds). Rebuilding replaces the burned-in captions and SRT. The English translation stays unchanged.':'No clean master available. You can still save glossary settings.'
+ $('#saveCC').hidden=!data.editable
+ $('#wordRows').replaceChildren()
+ if(data.editable)for(const triple of data.words){
+  const row=document.createElement('div')
+  triple.forEach((v,i)=>{
+   const el=document.createElement('input')
+   if(i<2){el.type='number';el.step='.001'}
+   el.value=v
+   el.setAttribute('aria-label',['Start','End','Word'][i])
+   row.append(el)
+  })
+  $('#wordRows').append(row)
+ }
+ panel.showModal()
+}
+async function saveWords(rebuild){
+ const terms=Object.create(null)
+ const status=$('#ccStatus')
+ for(const line of $('#ccTerms').value.split('\n')){
+  if(!line.trim())continue
+  const pair=line.split('=').map(x=>x.trim())
+  if(pair.length!==2||!pair[0]||!pair[1])return status.textContent='Use one spelling = correction per line.'
+  terms[pair[0]]=pair[1]
+ }
+ const data={file:ccName,days:$('#ccDays').valueAsNumber,terms}
+ if(rebuild){
+  data.words=[...$('#wordRows').children].map(row=>[...row.children].map((el,i)=>i===2?el.value:el.valueAsNumber))
+  document.getElementById(ccName)?.querySelector('video').pause()
+ }
+ $('#saveCC').disabled=$('#saveTerms').disabled=$('#closeCC').disabled=true
+ panel.oncancel=e=>e.preventDefault()
+ status.textContent=rebuild?'Rebuilding locally…':'Saving…'
+ try{
+  const r=await post('captions',JSON.stringify(data))
+  if(!r.ok)return status.textContent=r.status===423?'Clip busy or scheduled. Cancel the schedule first.':'Check the word timings and settings.'
+  if(rebuild)document.getElementById(ccName)?.querySelector('video').load()
+  panel.close();notice(rebuild?'Captions rebuilt':'Settings saved');last='';refresh()
+ }catch{status.textContent='Connection lost. Check the clip.'}
+ finally{$('#saveCC').disabled=$('#saveTerms').disabled=$('#closeCC').disabled=false;panel.oncancel=null}
+}
+$('#saveCC').onclick=()=>saveWords(true)
+$('#saveTerms').onclick=()=>saveWords(false)
 async function refresh(){
  if(busy){again=true;return}
  clearTimeout(timer)
@@ -595,8 +706,12 @@ async function refresh(){
  $('#postizOpen').textContent=connected?'Check Postiz':'Connect Postiz'
  if(!s.clips)return
  showTrash(s.trash||{})
- const entries=Object.entries(s.clips)
- renderPlans(entries)
+ const all=Object.entries(s.clips)
+ renderPlans(all)
+ const flagged=all.filter(([,m])=>m.review)
+ $('#reviewOnly').textContent='Needs review · '+flagged.length
+ $('#reviewOnly').hidden=!flagged.length&&!reviewOnly
+ const entries=reviewOnly?flagged:all
  $('#empty').hidden=!!entries.length
  $('#count').textContent=entries.length||''
  const sel=$('#filter'),old=sel.value
@@ -613,6 +728,7 @@ async function refresh(){
   const option=new Option(m.title+' · '+total,src)
   option.dataset.folder=m.folder
   sel.add(option)
+  if($('#folders').children.length>=sourceLimit)continue
   const button=document.createElement('button')
   button.dataset.source=src
   button.innerHTML='<strong></strong><small></small><small></small>'
@@ -622,11 +738,17 @@ async function refresh(){
   button.onclick=()=>{sel.value=sel.value===src?'':src;filter()}
   $('#folders').append(button)
  }
- for(const card of [...$('#grid').children])if(!s.clips[card.id]){
+ $('#moreSources').hidden=seen.size<=sourceLimit
+ loadedSource=seen.has(old)?old:''
+ const filtered=loadedSource?seen.get(loadedSource):entries
+ const shown=filtered.slice(0,clipLimit)
+ const ids=new Set(shown.map(([f])=>f))
+ $('#moreClips').hidden=filtered.length<=shown.length
+ for(const card of [...$('#grid').children])if(!ids.has(card.id)){
   nearby.unobserve(card.querySelector('video'))
   card.remove()
  }
- for(const [f,m] of entries.reverse()){
+ for(const [f,m] of shown.reverse()){
   const src=m.source,title=m.title
   let a=document.getElementById(f)
   if(!a){
@@ -638,7 +760,8 @@ async function refresh(){
    pick.firstChild.setAttribute('aria-label','Select clip '+exportTime(f)+' '+f.slice(-10,-4))
    pick.firstChild.onchange=syncSelection
    a.prepend(pick)
-   a.querySelector('video').src=a.querySelector('a').href='/'+f
+   a.querySelector('a').href='/'+f
+   a.querySelector('video').dataset.src='/'+f
    $('#grid').prepend(a)
    nearby.observe(a.querySelector('video'))
   }
@@ -659,6 +782,11 @@ async function refresh(){
    tools.firstChild.onclick=()=>openStudio(f,true)
    tools.lastChild.onclick=()=>planClip(f)
    a.append(tools)
+   const correct=document.createElement('button')
+   correct.className='correct'
+   correct.textContent='Captions & glossary'
+   correct.onclick=()=>editWords(f)
+   a.append(correct)
    const remove=document.createElement('button')
    remove.className='deleteClip'
    remove.textContent='Delete clip'
@@ -667,11 +795,12 @@ async function refresh(){
   }
   a.querySelector('strong').textContent=(m.edited?'Edited · ':'')+title
   a.querySelector('small').textContent=(m.start==null?'Offset unknown':(m.kind==='Live'?'From capture start · ':'')+clock(m.start)+' – '+clock(m.start+m.duration))+' · '+(m.duration||'?')+'s'
-  a.querySelector('p').textContent=exportTime(f)+' · '+(m.layout?m.layout+' · ':'')+(m.captionGap>=5?'Caption gap '+m.captionGap+'s · ':'')+(m.excerpt||'')
+  a.querySelector('p').textContent=(m.review?'Review · '+m.checks.join(' · ')+' · ':'')+exportTime(f)+' · '+(m.layout?m.layout+' · ':'')+(m.captionGap>=5?'Caption gap '+m.captionGap+'s · ':'')+(m.excerpt||'')
  }
  sel.hidden=!entries.length
  sel.value=seen.has(old)?old:''
  filter()
+ $('#count').textContent=filtered.length
  last=s.revision||''
  }catch{$('#status').textContent='Disconnected · reopen Start Clipping'}
  finally{

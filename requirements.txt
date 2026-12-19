@@ -1,6 +1,9 @@
-yt-dlp[default]>=2026.12.12
-numpy>=2
-imageio-ffmpeg>=0.6
-faster-whisper>=1.2
-requests>=2.32
-curl_cffi
+yt-dlp[default]==2026.12.12
+numpy==2.5.5
+imageio-ffmpeg==0.8.2
+faster-whisper==1.2.1
+requests==2.34.2
+curl_cffi==0.17.1
+av==19.1.0
+ctranslate2==4.9.3
+onnxruntime==1.32.0

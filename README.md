@@ -64,6 +64,10 @@ Cutline writes Hindi in Latin letters alongside English, checks for repeated phr
 
 ### 04 · Finish in the dashboard
 
+- **Fix a word once.** Add creator spellings to the glossary and rebuild captions from a clean master kept for seven days by default.
+- **Recover interrupted work.** The local SQLite queue stores active jobs and export checkpoints. [Recovery limits and storage settings](docs/guide.md#recovery-and-storage).
+
+
 - **Edit a copy.** Trim, split, zoom and reposition the frame. Subtitle files are retimed, and the original stays intact.
 - **Keep each stream together.** Filter by source, preview clips, download MP4s or open a dated folder with a timestamp index and clip count.
 - **Clean up in batches.** Select clips or all visible results, move them to Trash and undo the batch. Permanent deletion requires a separate confirmation per clip.

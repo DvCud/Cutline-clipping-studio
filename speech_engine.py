@@ -50,13 +50,18 @@ def decode(engine,audio,detector=None,*,title=''):
     for offset in range(0,len(audio),45*16000):
         part=audio[offset:offset+45*16000]
         language=None
-        if gpu:
+        if gpu or type(engine).__module__.startswith('faster_whisper'):
             lang,_,_=(detector or engine).detect_language(audio=part)
             if lang in ('hi','ur'): language='hi'
             elif lang=='en': language='en'
         params=opts.copy()
-        regions=highlights.regions(part) if full and len(part)>=16000 else []
-        if full and language=='hi' and regions:
+        regions=highlights.regions(part) if (full or not gpu and language in ('en','hi')) and len(part)>=16000 else []
+        if not gpu:
+            if language=='hi':
+                params.update(beam_size=3,initial_prompt='Hindi aur English. Haan bhai, aaj game kaise khela?')
+            elif language=='en':
+                params.update(beam_size=3,vad_filter=False)
+        if (full or not gpu) and language=='hi' and regions:
             import gaming_speech
             if gaming_speech.GAMES.search(title or ''):
                 extractor=getattr(engine,'feature_extractor',None)

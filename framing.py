@@ -283,3 +283,9 @@ def plan(ffmpeg,path,a,b,lines,mode,wide):
     spans=shots(samples,relative,b-a,aspect,mode)
     if not spans: return wide,'Full frame',[]
     return speaker_graph(wide,spans),'Speaker tracking',spans
+
+def shutdown():
+    global _detector
+    with _lock:
+        detector,_detector=_detector,None
+        if detector is not None:detector.close()

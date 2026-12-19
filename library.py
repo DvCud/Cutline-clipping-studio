@@ -102,7 +102,7 @@ def purge_clip(root,name):
         if len(matches)!=1: raise FileExistsError
         clip=matches[0]
         if clip.parent.resolve()!=clip.parent: raise PermissionError
-        parts=[clip.with_suffix(ext) for ext in ('.srt','.en.vtt','.json','.mp4')]
+        parts=[clip.with_suffix(ext) for ext in ('.srt','.en.vtt','.words.json','.master.mp4','.json','.mp4')]
         for part in parts:
             if part.is_symlink() or (part.exists() and not part.is_file()): raise PermissionError
         # Stage all files first so a locked video cannot cost the user its subtitles.
@@ -120,7 +120,7 @@ def purge_clip(root,name):
         try: clip.parent.rmdir()
         except OSError: pass  # Other clips or unrelated files remain.
 
-def move_clip(root,name,restore=False):
+def move_clip(root,name,restore=False,matches=None,dirty=None):
     if not NAME.fullmatch(name): raise ValueError
     with lock:
         if name in pending_exports: raise PermissionError
@@ -129,14 +129,14 @@ def move_clip(root,name,restore=False):
         if trash.resolve()!=trash: raise PermissionError
         src,dst=(trash,root) if restore else (root,trash)
         if not src.is_dir(): raise FileNotFoundError
-        matches=[p for p in files(src) if p.name==name]
+        if matches is None:matches=[p for p in files(src) if p.name==name]
         if not matches: raise FileNotFoundError
         if len(matches)!=1: raise FileExistsError
         p=matches[0]
         target=dst/p.parent.name
         if p.parent.resolve()!=p.parent or target.resolve()!=target: raise PermissionError
         target.mkdir(parents=True,exist_ok=True)
-        parts=[p.with_suffix(ext) for ext in ('.mp4','.json','.srt','.en.vtt')]
+        parts=[p.with_suffix(ext) for ext in ('.mp4','.json','.srt','.en.vtt','.master.mp4','.words.json')]
         for part in parts:
             out=target/part.name
             if out.exists() or out.is_symlink(): raise FileExistsError
@@ -147,7 +147,8 @@ def move_clip(root,name,restore=False):
                 if part.exists():
                     part.rename(target/part.name)
                     moved.append(part)
-            summary(target if restore else p.parent)
+            if dirty is None:summary(target if restore else p.parent)
+            else:dirty.add(target if restore else p.parent)
         except Exception:
             for part in reversed(moved): (target/part.name).rename(part)
             raise
@@ -182,8 +183,37 @@ def migrate(root):
         when=datetime.strptime(p.name[:15],'%Y%m%d-%H%M%S')
         source=m.get('source') or p.stem[-6:]
         folder=folder_for(root,source,m.get('title','Earlier clip'),when)
-        parts=[p.with_suffix(ext) for ext in ('.srt','.en.vtt','.json','.mp4')]
+        parts=[p.with_suffix(ext) for ext in ('.srt','.en.vtt','.words.json','.master.mp4','.json','.mp4')]
         if any((folder/f.name).exists() for f in parts): continue
         for f in parts:
             if f.exists(): f.rename(folder/f.name)
         summary(folder)
+
+def batch(root,names,restore,busy):
+    if not isinstance(names,list) or not 1<=len(names)<=300 or any(not isinstance(n,str) or not NAME.fullmatch(n) for n in names):
+        raise ValueError
+    with lock:
+        src=root.resolve()/ 'Trash' if restore else root.resolve()
+        if src.resolve()!=src:raise PermissionError
+        matches={n:[] for n in names}
+        if src.exists():
+            for p in files(src):
+                if p.name in matches:matches[p.name].append(p)
+        moved,failed,dirty=[],{},set()
+        for name,paths in matches.items():
+            try:
+                if name in busy:raise PermissionError
+                if not restore and len(paths)==1 and read_meta(paths[0]).get('social',{}).get('status')=='Scheduled':
+                    failed[name]='Cancel its schedule first'
+                    continue
+                move_clip(root,name,restore,paths,dirty)
+                moved.append(name)
+            except FileNotFoundError:failed[name]='Missing clip'
+            except FileExistsError:failed[name]='Conflicting filename'
+            except OSError:failed[name]='Busy or locked'
+        stale=False
+        for folder in dirty:
+            try:summary(folder)
+            except OSError:stale=True
+        invalidate()
+        return dict(moved=moved,failed=failed,indexPending=stale)

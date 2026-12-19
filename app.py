@@ -13,7 +13,7 @@ os.environ.update(HF_HOME=str(ROOT/'.models'), HF_HUB_DISABLE_XET='1')
 import numpy as np
 import imageio_ffmpeg, requests
 from topics import boundaries
-import postiz_link, studio, signals, library, recording, captions, speech_engine, framing, base64
+import durable, coverage_check, postiz_link, studio, signals, library, recording, captions, speech_engine, framing, base64
 import kick_replay, workflow, highlights, monitor
 from functools import wraps
 from concurrent.futures import ThreadPoolExecutor
@@ -76,13 +76,19 @@ def speech(audio,job):
     prepare_models()
     job['stage']='Listening for Hindi, Hinglish and English'
     try:
-        return captions.channel_spelling(speech_engine.decode(model,audio,translator,title=job.get('title','')),job.get('title',''))
+        words=speech_engine.decode(model,audio,translator,title=job.get('title',''))
     except RuntimeError:
         if model.model.device!='cuda': raise
         model=None
         model=speech_engine.load_model(cpu=True)
         job['stage']='Transcribing on CPU'
-        return captions.channel_spelling(speech_engine.decode(model,audio,translator,title=job.get('title','')),job.get('title',''))
+        words=speech_engine.decode(model,audio,translator,title=job.get('title',''))
+    words=captions.channel_spelling(words,job.get('title',''))
+    if len(audio)>=5*16000:
+        regions=highlights.regions(audio)
+        lang='hi' if captions.contains_hindi(words) else ('en' if words else None)
+        words=coverage_check.repair(model,audio,words,lang,regions)
+    return words
 
 @workflow.trace('translate','model')
 @serialized
@@ -163,7 +169,7 @@ def moments(audio, words, require_speech=False,weights=None):
                     key=lambda s:abs(s-b)-(2 if breaks[s][1] else 0),default=None)
         if require_speech and (nearest is None or not breaks[nearest][1]):
             # A finished thought is preferable to a longer cut ending mid-sentence.
-            finished=[s for s in ends if a+22<=s<=b+6 and breaks[s][1]]
+            finished=[s for s in ends if a+13<=s<=b+6 and breaks[s][1]]
             if finished: nearest=min(finished,key=lambda s:abs(s-b))
         if nearest is not None:
             b=breaks[nearest][0]
@@ -171,7 +177,7 @@ def moments(audio, words, require_speech=False,weights=None):
             # Continuous speech without punctuation. Avoid cutting a word in half.
             b=min((end for _,end,_ in words if abs(end-b)<1 and end<=n),key=lambda end:abs(end-b),default=b)
         a=max(0,a-.18)
-        if b-a<min(15,n): continue
+        if b-a<min(13 if require_speech and nearest and breaks[nearest][1] else 15,n): continue
         if (a,b) in seen: continue
         seen.add((a,b))
         lines=words[bisect_left(times,a):bisect_left(times,b)] if ordered else [w for w in words if a<=w[0]<b]
@@ -184,7 +190,9 @@ def moments(audio, words, require_speech=False,weights=None):
         score+=.22*(min(abs(cuts-a))<3)
         if require_speech:
             score+=len(spoken)/(b-a)
-            if nearest is not None and breaks[nearest][1]: score+=.38
+            if nearest is not None and breaks[nearest][1]: score+=1.8
+            if lines and lines[0][2][:1].isupper():score+=.18
+            if lines and lines[-1][2].lower().strip('.,!?') in ('the','and','or','but','to','a','with','ki','aur'):score-=.8
             gap=max((right[0]-left[1] for left,right in zip(lines,lines[1:])),default=0)
             score-=min(.55,max(0,gap-4)*.12)
         choices.append((score+signals.bonus(weights,a,b),a,b,lines))
@@ -239,12 +247,17 @@ def render(path,a,b,lines,dest,live=False,job=None):
         margin=32 if graph!=wide else 57
         subtitle=f",subtitles={sub}:force_style='FontName=Arial,FontSize=13,Bold=1,Outline=1,MarginV={margin}'"
     tmp=dest.with_suffix('.part.mp4')
+    clean=dest.with_suffix('.master.part.mp4')
+    keep=bool(groups and durable.retention())
     try:
         args=[arg for track in inputs for arg in ('-ss',str(a),'-i',track)]
         def encode(*codec):
-            ff(*args,'-t',str(b-a),'-filter_complex',graph+subtitle,'-map',f'{len(inputs)-1}:a:0',
+            # Encode both versions from the same frames. Reuse final audio on later caption edits.
+            video=graph+(',split[clean][caption];[caption]null' if keep else '')+subtitle+'[out]'
+            extra=['-map','[clean]','-t',str(b-a),*codec,'-pix_fmt','yuv420p',clean] if keep else []
+            ff(*args,'-filter_complex',video,'-map','[out]','-map',f'{len(inputs)-1}:a:0','-t',str(b-a),
                '-af','loudnorm=I=-16:TP=-1.5:LRA=11','-ar','48000','-c:a','aac',
-               *codec,'-pix_fmt','yuv420p','-movflags','+faststart',tmp)
+               *codec,'-pix_fmt','yuv420p','-movflags','+faststart',tmp,*extra)
         hardware=False
         if live:
             try:
@@ -263,11 +276,13 @@ def render(path,a,b,lines,dest,live=False,job=None):
                 job.pop('layoutPreview',None)
                 workflow.event('layout_fallback',reason='encode')
                 encode('-c:v','libx264','-preset','veryfast','-crf','21')
+        if keep:clean.replace(dest.with_suffix('.master.mp4'))
         tmp.replace(dest)
         if groups: dest.with_suffix('.srt').write_bytes(sub.read_bytes())
     finally:
         if sub.resolve()!=dest.with_suffix('.srt').resolve(): sub.unlink(missing_ok=True)
         tmp.unlink(missing_ok=True)
+        clean.unlink(missing_ok=True)
 
 @workflow.trace('postiz_draft','external')
 def draft(dest,title,expected=None):
@@ -303,7 +318,12 @@ def analyze(path,job):
     if job.get('live'):
         if not words and job.get('note','').startswith('Captions unavailable'):
             raise RuntimeError('Live transcription failed')
-        return len(audio)/16000,moments(audio,captions.clean(words),True,weights)
+        regions=highlights.regions(audio)
+        ranked=moments(audio,captions.clean(words),True,weights)
+        ranked=[(score,a,*coverage_check.finish(group,a,b)) for score,a,b,group in ranked]
+        ranked.sort(key=lambda item:len(coverage_check.report(item[3],item[1],item[2],regions)))
+        job['qualityChecks']={str(a):coverage_check.report(group,a,b,regions) for _,a,b,group in ranked}
+        return len(audio)/16000,ranked
     return len(audio)/16000,moments(audio,words,weights=weights)
 
 def publish(items,job):
@@ -312,16 +332,32 @@ def publish(items,job):
         started=time.time()
         job['stage']='Rendering vertical video'
         folder=library.folder_for(OUT,job['source'],job['title'],datetime.fromtimestamp(job.get('started',started)))
-        dest=folder/(time.strftime('%Y%m%d-%H%M%S-')+uuid.uuid4().hex[:6]+'.mp4')
+        name=time.strftime('%Y%m%d-%H%M%S-')+uuid.uuid4().hex[:6]+'.mp4'
+        if durable.active(job):
+            durable.space(OUT)
+            if job.get('limit') and job['count']>=job['limit']:break
+            slot=str(round(offset+a,1)) if not job.get('live') else 'live-'+str(job.get('nextPiece',0))+'-'+str(round(a,2))
+            name=durable.db.slot(job,slot,name)
+            prev=library.lookup(OUT,name)
+            if prev.is_file() and library.read_meta(prev).get('run')==job['run_id']:continue
+        dest=folder/name
         hindi=captions.contains_hindi(lines)
         with workflow.step('romanize_and_clean'):
-            lines=captions.clean(lines)
+            lines=durable.replace(captions.clean(lines),durable.prefs(job.get('creator')))
         with library.lock: library.pending_exports.add(dest.name)
         try:
-            render(path,a,b,lines,dest,live=job.get('live',False),job=job)
+            with durable.encoder:
+                render(path,a,b,lines,dest,live=job.get('live',False),job=job)
             meta=dict(source=job['source'],title=job['title'],start=round(offset+a),
                       kind=job.get('kind','Recording'),capture=job.get('started'),layout=job.get('framing'),
                       duration=round(b-a),excerpt=' '.join(t for _,_,t in lines[:12]))
+            if durable.active(job):
+                issues=job.get('qualityChecks',{}).get(str(a),coverage_check.report(lines,a,b,[]))
+                if job.get('layout')=='speaker' and job.get('framing')=='Full frame':issues.append('Check crop')
+                meta.update(run=job['run_id'],creator=job.get('creator',job['source']),checks=issues,
+                            review=bool(issues),master=dest.with_suffix('.master.mp4').exists())
+                if lines:
+                    dest.with_suffix('.words.json').write_text(json.dumps([[max(0,round(t-a,3)),min(round(b-a,3),round(e-a,3)),w] for t,e,w in lines]),'utf8')
             meta['captionGap']=captions.longest_gap(dest.with_suffix('.srt'),b-a)
             workflow.event('caption_coverage',longest_gap=meta['captionGap'])
             if hindi:
@@ -330,13 +366,17 @@ def publish(items,job):
                 except Exception:
                     job['note']='English translation unavailable. Hinglish captions saved.'
             meta['social']=studio.suggest(meta)
-            dest.with_suffix('.json').write_text(json.dumps(meta),encoding='utf8')
+            studio.write(dest,meta)
             library.summary(folder)
             job['count']+=1
+            if job.get('live'):
+                job['lastCut']=offset+b
+                job['signatures']=(job.get('signatures',[])+[durable.signature(lines)])[-12:]
+            durable.save(job)
             if job.get('watch'): watches.progress(job)
             workflow.event('indexed',file=dest.name,start=meta['start'],duration=meta['duration'],
                            subtitles=dest.with_suffix('.srt').exists(),english=bool(meta.get('english')))
-            if config.exists():
+            if config.exists() and not meta.get('review'):
                 try:
                     if json.loads(config.read_text('utf-8-sig')).get('automatic',True):
                         job['stage']='Saving draft to Postiz'
@@ -431,6 +471,16 @@ def process_recording(info,job,folder):
     update_eta(job)
     while not job.get('stop'):
         job['stage']=f"Ranking highlights · {library.clock(offset)} scanned"
+        cached=durable.db.section(job,offset) if durable.active(job) else None
+        if cached is not None:
+            length,saved=cached
+            batch=[(score,0,tracks,a,b,group) for score,a,b,group in saved]
+            if limit:pool=shortlist(pool,batch,limit)
+            else:publish(batch,job)
+            job['scanned']=offset+length
+            if length<359:break
+            offset+=360
+            continue
         raw=ff('-ss',str(offset),'-i',tracks[-1],'-t','360','-vn','-ac','1','-ar','16000','-f','f32le','-')
         audio=np.frombuffer(raw,dtype='<f4')
         if len(audio)<80000: break
@@ -449,6 +499,7 @@ def process_recording(info,job,folder):
             absolute=[(t+offset,end+offset,text) for t,end,text in group]
             batch.append((score,0,tracks,offset+a,offset+b,absolute))
         job['scanned']=offset+len(audio)/16000
+        if durable.active(job):durable.db.section(job,offset,[len(audio)/16000,[(s,a,b,group) for s,_,_,a,b,group in batch]])
         if limit: pool=shortlist(pool,batch,limit)
         else:
             job['batchEnd']=job['count']+len(batch)
@@ -543,9 +594,79 @@ def fast_replay(info,job):
             job['target']=len(pool)
             export(full,pool,Path(folder))
 
+def live_piece(folder,piece,job):
+    i=int(piece.stem)
+    job['nextPiece']=i
+    durable.save(job)
+    previous=folder/f'{i-1:06}.mkv'
+    base=job.get('liveOffset',0)
+    unused=base-job.get('lastCut',0)
+    path,lead=piece,0
+    if previous.exists() and unused>=2:
+        path,lead=durable.join_tail(folder,previous,piece,min(10,unused),ff)
+    duration,choices=analyze(path,job)
+    origin=base-lead
+    job['scanned']=max(base,origin+duration)
+    batch=[]
+    for score,a,b,lines in choices:
+        if origin+a<job.get('lastCut',0)-.05:
+            a=job['lastCut']-origin
+            lines=[w for w in lines if w[0]>=a]
+            if b-a<13 or not lines:continue
+        if durable.duplicate(lines,job.get('signatures',[])):continue
+        batch.append((score,origin,path,a,b,lines))
+    # Prefer one coherent thought over several adjacent fragments.
+    batch=batch[:1]
+    job['batchEnd']=job['count']+len(batch)
+    publish(batch,job)
+    job.update(nextPiece=i+1,liveOffset=job['scanned'])
+    durable.save(job)
+    previous.unlink(missing_ok=True)
+    for name in ('tail.mkv','joined.mkv','parts.txt'):(folder/name).unlink(missing_ok=True)
+    return batch
+
+def resume_capture(j):
+    import av
+    folder=Path('work')/j['run_id']
+    if not j.get('recovering'):return
+    # Reconcile a completed atomic export even if interrupted before updating SQLite.
+    done=[library.read_meta(p) for p in library.files(OUT)]
+    done=[m for m in done if m.get('run')==j['run_id'] and not m.get('edited')]
+    j['count']=max(j['count'],j.get('baseCount',0)+len(done))
+    if j.get('watch'):watches.progress(j)
+    if j.get('limit') and j['count']>=j['limit']:
+        if folder.is_dir():
+            for part in folder.glob('[0-9]*.mkv'):part.unlink(missing_ok=True)
+        return
+    if j.get('kind')!='Live' or not folder.is_dir():return
+    j.update(live=True,scanned=j.get('liveOffset',0),renderSeconds=15)
+    for part in sorted(folder.glob('[0-9]*.mkv')):
+        if not part.stem.isdigit() or int(part.stem)<j.get('nextPiece',0):continue
+        if j.get('stop') or j.get('limit') and j['count']>=j['limit']:break
+        try:
+            with av.open(str(part)) as media:
+                if not media.streams.audio or not media.streams.video:continue
+        except (ValueError,OSError):continue
+        live_piece(folder,part,j)
+    # A new stream connection is discontinuous, so do not splice the old tail.
+    for part in folder.glob('[0-9]*.mkv'):part.unlink(missing_ok=True)
+
+def guard_capture(proc,folder,j):
+    while proc.poll() is None:
+        try:
+            durable.space(folder)
+            if sum(1 for p in folder.glob('[0-9]*.mkv') if p.stem.isdigit() and int(p.stem)>=j.get('nextPiece',0))>9:
+                raise BufferError
+        except (OSError,BufferError) as exc:
+            j['note']='Capture paused. Free disk space or reduce concurrent streams.'
+            try:proc.terminate()
+            except OSError:pass
+            return
+        time.sleep(2)
+
 def segment_source(url,job,local=None,live_info=None):
     import yt_dlp
-    folder=Path('work')/uuid.uuid4().hex
+    folder=Path('work')/(job['run_id'] if durable.active(job) else uuid.uuid4().hex)
     job['stage']='Connecting to stream'
     options=dict(quiet=True,noplaylist=True,socket_timeout=20,retries=2,
                  js_runtimes={'node':{}},format='b[height<=1080]/bv[height<=1080]+ba/b')
@@ -564,8 +685,26 @@ def segment_source(url,job,local=None,live_info=None):
     job.update(source=job.get("source") or library.source_id(info,uuid.uuid4().hex),live=bool(live),duration=info.get('duration') or 0,
                started=time.time(),scanned=0,renderSeconds=15,progress=0,
                kind='Live' if live else ('Replay' if info.get('was_live') or info.get('live_status') in ('was_live','post_live') else 'Recording'))
+    creator=info.get('channel_id') or info.get('uploader_id') or info.get('channel')
+    job['creator']=str(creator or durable.identity(job.get('url','https://example.org/')))
+    if live and durable.active(job):
+        broadcast=library.source_id(info,job['source'])
+        if job.get('broadcast') and job['broadcast']!=broadcast:
+            job['note']='Previous broadcast ended. Start a new job for the next one.'
+            return
+        job['broadcast']=broadcast
+        with durable.lock:
+            for other in jobs.copy().values():
+                if other is not job and not other.get('done') and other.get('claimed')==broadcast and durable.key(other)[1:]==durable.key(job)[1:]:
+                    job['note']='This broadcast is already being captured.'
+                    return
+            job['claimed']=broadcast
+    durable.save(job)
     signals.start_chat(info,job)
     workflow.event('route',live=bool(live),platform=info.get('extractor_key'),duration=job['duration'])
+    if job.get('recovering') and job.get('broadcast') and not live:
+        job['note']='Broadcast finished while offline. Saved available sections.'
+        return
     if not live and not local and info.get('extractor_key')=='KickVOD':
         try:
             return fast_replay(info,job)
@@ -589,17 +728,19 @@ def segment_source(url,job,local=None,live_info=None):
             if not live and info.get('extractor_key')!='KickVOD': args+=['-readrate','3']
             args+=['-rw_timeout','30000000']
         args+=['-i',fmt['url']]
-    args+=['-map','0:v:0','-map','1:a:0' if len(info.get('requested_formats') or [])>1 else '0:a:0',
+    first=job.get('nextPiece',0) if live else 0
+    args+=['-segment_start_number',str(first),'-map','0:v:0','-map','1:a:0' if len(info.get('requested_formats') or [])>1 else '0:a:0',
            '-c','copy','-f','segment','-segment_time',str(LIVE_SECONDS) if live else '360',
            '-reset_timestamps','1',str(folder/'%06d.mkv')]
     job['live']=bool(live)
     job['stage']=f'Recording live · first pass after {LIVE_SECONDS} seconds' if live else 'Reading video'
-    folder.mkdir()
+    folder.mkdir(exist_ok=True)
     workflow.event('capture_started','external')
     proc=subprocess.Popen(args,stdin=subprocess.PIPE,stderr=subprocess.DEVNULL)
     if live and model is None:
         threading.Thread(target=warm_live,args=(job,),daemon=True).start()
-    i=0
+    if durable.active(job) and live:threading.Thread(target=guard_capture,args=(proc,folder,job),daemon=True).start()
+    i=first
     try:
         while True:
             if job.get('stop') and proc.poll() is None:
@@ -612,6 +753,13 @@ def segment_source(url,job,local=None,live_info=None):
             piece=folder/f'{i:06}.mkv'
             if piece.exists() and (done or (folder/f'{i+1:06}.mkv').exists()):
                 workflow.event('section_received','external',section=i)
+                if live and durable.active(job):
+                    batch=live_piece(folder,piece,job)
+                    if limit and job['count']>=limit:return
+                    job['nextPass']=time.time()+max(0,LIVE_SECONDS-(time.time()-job['started']-job['scanned']))
+                    job['stage']='Recording live' if batch else 'Waiting for clear speech'
+                    i+=1
+                    continue
                 duration,highlights=analyze(piece,job)
                 offset=job['scanned']
                 job['scanned']+=duration
@@ -651,8 +799,22 @@ def run_job(url,j,info=None):
         with workflow.run(j):
             try:
                 if not j.get('stop'):
-                    if info is None: capture(url,j)
-                    else: segment_source(url,j,live_info=info)
+                    j['stage']='Waiting for available processing slot'
+                    with durable.capacity:
+                        durable.space(OUT)
+                        resume_capture(j)
+                        for attempt in range(3):
+                            if j.get('stop') or (j.get('limit') and j['count']>=j['limit']):break
+                            try:
+                                if info is None or attempt:capture(url,j)
+                                else:segment_source(url,j,live_info=info)
+                                break
+                            except Exception as exc:
+                                if attempt>=2 or not (type(exc).__name__ in ('DownloadError','TimeoutExpired','Unavailable') or
+                                        isinstance(exc,requests.RequestException) or 'Stream interrupted' in str(exc)):raise
+                                j['stage']='Retrying source connection'
+                                workflow.event('retry_source','external',attempt=attempt+1)
+                                time.sleep(2**attempt)
                 j['stage']='Stopped' if j.get('stop') else ('Finished' if j['count'] else 'No usable audio found')
             except Exception as e:
                 print(type(e).__name__,flush=True)
@@ -664,13 +826,18 @@ def run_job(url,j,info=None):
         signals.end_chat()
         j.pop('layoutPreview',None)
         j['done']=True
+        if durable.active(j):durable.db.finish(j)
         if j.get('watch'): watches.finish(j)
 
 def worker():
     while True:
-        run_job(*pending.get())
+        item=pending.get()
+        try:run_job(*item)
+        finally:pending.task_done()
 
 def launch_live(j,info):
+    j['baseCount']=j['count']
+    durable.save(j)
     workflow.event('live_detected','external',job=j,limit=j['limit'])
     threading.Thread(target=run_job,args=(j['url'],j,info),daemon=True).start()
 
@@ -732,7 +899,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get('Host')!=HOST or self.headers.get('Origin')!='http://'+HOST:
             return self.send_error(403)
         size=int(self.headers.get('Content-Length',0))
-        if not 0<=size<=16384: return self.send_error(413)
+        if not 0<=size<=65536: return self.send_error(413)
         data=self.rfile.read(size).decode(errors='replace').strip()
         if self.path=='/postiz':
             try: return self.reply(json.dumps(postiz_link.setup(config,json.loads(data))).encode())
@@ -741,11 +908,14 @@ class Handler(BaseHTTPRequestHandler):
             except LookupError: return self.send_error(409)
             except (ValueError,TypeError,AttributeError): return self.send_error(400)
             except Exception: return self.send_error(502)
-        if self.path in ('/edit','/plan','/suggest'):
+        if self.path in ('/edit','/plan','/suggest','/captions','/batch'):
             try:
                 payload=json.loads(data)
                 result={}
-                if self.path=='/edit': result=studio.edit(OUT,payload,ff)
+                if self.path=='/batch':
+                    result=library.batch(OUT,payload['files'],payload.get('restore') is True,studio.busy)
+                elif self.path=='/captions': result=studio.caption_data(OUT,payload,ff)
+                elif self.path=='/edit': result=studio.edit(OUT,payload,ff)
                 elif self.path=='/plan': studio.save(OUT,payload,config)
                 else:
                     meta=library.read_meta(studio.clip(OUT,payload['file']))
@@ -779,6 +949,7 @@ class Handler(BaseHTTPRequestHandler):
             if jobs[data].get('watch') and not jobs[data].get('done'):
                 watches.progress(jobs[data],stop=True)
             jobs[data]['stop']=True
+            durable.save(jobs[data])
             workflow.event('stop_requested','human',job=jobs[data])
         elif self.path=='/open':
             if data:
@@ -806,7 +977,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_error(400)
             j=dict(url=data,limit=limit,title=u.hostname,stage='Queued',count=0,layout=layout)
             j['run_id']=uuid.uuid4().hex
-            jobs[j['run_id']]=j
+            with durable.lock:
+                if any(not x.get('done') and durable.key(x)==durable.key(j) for x in jobs.copy().values()):
+                    return self.send_error(409)
+                if sum(not x.get('done') for x in jobs.copy().values())>=32:return self.send_error(429)
+                try:durable.space(OUT)
+                except OSError:return self.send_error(507)
+                durable.save(j)
+                jobs[j['run_id']]=j
             workflow.event('validated_and_queued',job=j,limit=limit)
             pending.put((data,j))
         else: return self.send_error(404)
@@ -822,9 +1000,26 @@ if __name__=='__main__':
         webbrowser.open('http://'+HOST)
         sys.exit(0)
     library.migrate(OUT)
+    durable.db=durable.Queue(ROOT/'work'/'cutline.sqlite3')
+    for j in durable.db.recover():
+        if j.get('stop'):
+            durable.db.finish(j)
+            continue
+        jobs[j['run_id']]=j
+        if j.get('watch'):watches.active[j['watch']]=j
+        pending.put((j['url'],j))
+    def expire():
+        while True:
+            try:durable.cleanup(OUT)
+            except OSError:pass
+            time.sleep(3600)
+    threading.Thread(target=expire,daemon=True).start()
     threading.Thread(target=studio.scheduler,args=(OUT,config,draft),daemon=True).start()
     threading.Thread(target=watches.run,daemon=True).start()
     threading.Thread(target=worker,daemon=True).start()
     print('Keep this window open while clipping. http://'+HOST,flush=True)
     webbrowser.open('http://'+HOST)
-    server.serve_forever()
+    try:server.serve_forever()
+    finally:
+        server.server_close()
+        framing.shutdown()
