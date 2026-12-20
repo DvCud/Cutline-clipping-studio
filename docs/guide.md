@@ -21,11 +21,35 @@ Smart is the default for new clips. Cutline samples the landscape video five tim
 
 Choose a layout beside a saved channel to apply it to upcoming clips. A preview appears during rendering for reframed clips. Camera choices can be wrong during laughter, rapid cuts, overlapping dialogue or phone calls. Existing exports retain their layout. Tracking runs locally and adds processing time. Run python setup_vision.py to restore the vision packages and model if needed. Cutline uses the full frame when tracking fails.
 
+## Live caption confidence and reactions
+
+Expand a clip score to inspect estimated subtitle confidence. Cutline uses speech alignment, recognizer probabilities when available, repetitions, background interference and reading speed. The score is a review aid. A high value cannot guarantee correct spellings, translations or names.
+
+Cutline uses voice detection and spectrum measurements to skip sustained music or noise before transcription. It can recover short spoken sections. Very weak or repetitive candidates are rejected before encoding. Short samples and uncertain captions may still appear under **Needs review**. The previous clips remain unchanged.
+
+Motion and mouth opening in a verified camera inset can raise a candidate’s rank. This cannot identify an emotion or tell who is speaking. When another complete section is available during export, Cutline can analyze one section ahead while FFmpeg continues capturing. Model calls still share a lock to limit GPU memory use.
+
+## Live highlight checks
+
+Live jobs check endings and separate abrupt chat moderation interruptions from a preceding story. A short complete reaction may be saved on its own. Cutline looks for quiet speech gaps of at least 2.8 seconds and leaves a margin on either side. It preserves louder action, detected scene jumps and separately timed speech. The dashboard shows source timestamps alongside the shorter playback duration. The previous facecam corner is checked again against the current frames.
+
+Hindi-dominant gaming and watch-party streams use a Hindi transcription pass first. The separate English translation may still paraphrase names or miss details. Check captions before publishing.
+
 ## Highlight selection and editing
 
 Cutline samples keyframes for scene changes. It can also use YouTube chat bursts and long recording replay heatmaps when available. It falls back to local ranking when these are missing. The recording shortlist discounts repeated topics and nearby highlights.
 
 Choose **Edit clip** under any video. Seek to the boundaries and choose **Start here** or **End here**. Optionally choose **Split here** for two copies. Each part needs at least one second. Zoom and pan adjust the existing vertical export, so check that burned-in subtitles remain visible. **Reset** discards preview changes. **Export copies** keeps the original and saves copies with retimed subtitle files in the same folder.
+
+## Creator preferences and highlight scores
+
+Open **Creator preferences** on a clip. Choose a focus, a target length (24, 36 or 42 seconds), a framing default and a speech recognition hint. The next job loads these settings automatically. Sentence boundaries and available footage affect the actual length. Manual framing overrides the default. The language hint applies when Cutline transcribes audio. Existing platform captions can still be used.
+
+**Keep** favors similar moments. **Favorite** counts twice and adds the clip to the Favorites view. **Skip** lowers priority without removing the clip. Choose another rating to replace it or click the same one again to clear it. Turn off learning to ignore votes while retaining favorites. Trashed clips stop contributing until restored. Edited copies start unrated.
+
+The local job queue database stores preferences. Each clip JSON holds at most one rating. New jobs use active ratings for the same platform and creator. Older exports without a platform key apply only when rerunning that exact source. A saved creator profile takes precedence over earlier source defaults.
+
+Expand a **Highlight score** to see the caption cues behind it. The 0–100 score estimates speech and narrative structure. It cannot predict views or measure transcription accuracy. Clips without full caption evidence remain unscored. Sort by **Highest score** or filter by **Favorites**. Selection also uses audio and available scene or engagement signals. Preferences influence transcript-ranked candidates, including reviewed finalists on limited Kick replays. Unlimited Kick replays select from audio before transcription.
 
 ## Draft planner
 

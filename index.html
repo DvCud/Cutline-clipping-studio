@@ -82,6 +82,19 @@ dialog input[type=range]{accent-color:#28744f;padding:0}
 #moreSources,#moreClips{margin:12px auto}
 #bulk small{overflow-wrap:anywhere}
 #grid article .correct{width:100%;margin-top:8px}
+.ratings{display:flex;gap:5px;margin:9px 0}
+.ratings button{flex:1;padding:8px 3px;font-size:13px}
+.ratings button[aria-pressed=true],#favorites[aria-pressed=true]{background:#18382c;color:#d0ff91}
+#grid .grade{margin-top:12px;padding:10px 12px;background:#f1f6ed;border-radius:10px;color:#244932;font-size:13px}
+.grade summary{cursor:pointer;font-weight:650}
+.grade div{margin-top:6px;line-height:1.45}
+#preferences select,#grid .creator{width:100%;margin-top:6px}
+#prefForm{display:block}
+#prefForm input[type=checkbox]{width:17px;height:17px;vertical-align:middle;accent-color:#28744f}
+#cancelPref{background:#edf3ec}
+#preferences h2{overflow-wrap:anywhere}
+#preferences p{line-height:1.5}
+#orderBy{margin-bottom:12px}
 </style>
 <main><header><b><i></i>Cutline</b><div><small id="status">Local studio</small> <button id="postizOpen">Connect Postiz</button></div></header>
 <div class="hero"><svg viewBox="0 0 500 300" aria-hidden="true"></svg>
@@ -112,6 +125,8 @@ dialog input[type=range]{accent-color:#28744f;padding:0}
 <div id="trashList"></div></details>
 <div id="empty"><strong>Your first highlight will appear here</strong><p>Keep the app running. Live scans start after about 42 seconds and wait for clear speech.</p></div>
 <button id="reviewOnly" aria-pressed="false">Needs review</button>
+<button id="favorites" aria-pressed="false">★ Favorites</button>
+<select id="orderBy" aria-label="Sort clips"><option value="latest">Newest first</option><option value="score">Highest score</option></select>
 <div id="folders"></div><button hidden id="moreSources">More folders</button><select hidden id="filter" aria-label="Filter clips by source"><option value="">All sources</option></select><details hidden id="planner"><summary>Draft planner</summary><div></div></details>
 <div id="bulk" hidden>
  <label><input type="checkbox" id="pickAll">Select all visible</label>
@@ -120,6 +135,21 @@ dialog input[type=range]{accent-color:#28744f;padding:0}
  <button id="bulkDelete" disabled>Move to Trash</button>
 </div>
 <div id="grid"></div><button hidden id="moreClips">Show more clips</button></main>
+<dialog id="preferences" aria-labelledby="prefTitle">
+<form id="prefForm">
+<small>CREATOR MEMORY · ON THIS PC</small>
+<h2 id="prefTitle"></h2>
+<p id="prefSummary"></p>
+<label>Prioritize<select name="focus"><option value="balanced">Balanced</option><option value="reaction">Reactions</option><option value="question">Opening questions</option><option value="story">Story turns</option></select></label>
+<label>Target length<select name="seconds"><option value="24">Short · 24 seconds</option><option value="36">Standard · 36 seconds</option><option value="42">Extended · 42 seconds</option></select></label>
+<label>Default framing<select name="layout"><option value="auto">Smart layout</option><option value="speaker">Speaker</option><option value="full">Full frame</option><option value="tl">Facecam · top left</option><option value="tr">Facecam · top right</option><option value="bl">Facecam · bottom left</option><option value="br">Facecam · bottom right</option></select></label>
+<label>Speech recognition<select name="language"><option value="auto">Detect automatically</option><option value="hi">Hindi / Hinglish</option><option value="en">English</option></select></label>
+<label><input type="checkbox" name="learn"> Learn from my ratings</label>
+<p>Keep and ★ favor similar moments. Skip reduces their priority without deleting anything. Click a rating again to undo it.</p>
+<small>Applies to future jobs. A manual framing choice overrides this default. Use Captions &amp; glossary for custom spellings.</small>
+<div class="tools"><button type="button" id="cancelPref">Cancel</button><button>Save preferences</button></div>
+<p id="prefError" role="alert"></p>
+</form></dialog>
 <dialog id="captionPanel" aria-labelledby="ccTitle">
 <section><h2 id="ccTitle">Caption studio</h2><button id="closeCC">Close</button></section>
 <label>Creator glossary · one correction per line<textarea id="ccTerms" rows="3" placeholder="neon = N3ON"></textarea></label>
@@ -632,6 +662,76 @@ $('#reviewOnly').onclick=()=>{
  $('#reviewOnly').setAttribute('aria-pressed',reviewOnly)
  clipLimit=24;last='';refresh()
 }
+let favoritesOnly=false
+function reloadClips(){clipLimit=24;last='';refresh()}
+$('#favorites').onclick=()=>{
+ favoritesOnly=!favoritesOnly
+ $('#favorites').setAttribute('aria-pressed',favoritesOnly)
+ reloadClips()
+}
+$('#orderBy').onchange=reloadClips
+const prefPanel=$('#preferences'),prefForm=$('#prefForm')
+$('#cancelPref').onclick=()=>prefPanel.close()
+async function openPreferences(file){
+ try{
+  const response=await post('profile',JSON.stringify({file}))
+  if(!response.ok)throw Error()
+  const data=await response.json()
+  prefForm.dataset.file=file
+  $('#prefTitle').textContent=data.identity
+  const votes=data.votes
+  const traits=Object.entries(data.weights).filter(([,v])=>v>0).map(([k])=>k)
+  $('#prefSummary').textContent=(data.legacy?'Earlier export · applies only to this source. ':'')+
+    (votes.keep||0)+' kept · '+(votes.favorite||0)+' favorites · '+(votes.skip||0)+' skipped'+
+    (traits.length?' · Preferred cues include '+traits.join(', '):'')
+  for(const key of ['layout','language','seconds','focus'])prefForm.elements[key].value=data[key]
+  prefForm.elements.learn.checked=data.learn
+  $('#prefError').textContent=''
+  prefPanel.showModal()
+ }catch{notice('Could not load preferences. Check whether this clip is busy.')}
+}
+prefForm.onsubmit=async e=>{
+ e.preventDefault()
+ const settings=Object.fromEntries(new FormData(prefForm))
+ settings.seconds=Number(settings.seconds)
+ settings.learn=prefForm.elements.learn.checked
+ try{
+  const r=await post('profile',JSON.stringify({file:prefForm.dataset.file,settings}))
+  if(!r.ok)throw Error()
+  prefPanel.close()
+  notice('Preferences saved for future jobs.')
+ }catch{$('#prefError').textContent='Could not save. Please try again.'}
+}
+async function rate(file,vote,box){
+ const buttons=box.querySelectorAll('button')
+ buttons.forEach(b=>b.disabled=true)
+ try{
+  const r=await post('feedback',JSON.stringify({file,vote}))
+  if(!r.ok)throw Error()
+  buttons.forEach(b=>b.setAttribute('aria-pressed',vote===b.value))
+  last='';refresh()
+ }catch{notice('Rating unavailable. The clip may be busy.')}
+ finally{buttons.forEach(b=>b.disabled=false)}
+}
+function setupRating(card,file){
+ const grade=document.createElement('details')
+ grade.className='grade'
+ grade.innerHTML='<summary></summary><div></div>'
+ const box=document.createElement('div')
+ box.className='ratings'
+ for(const [value,label] of [['keep','Keep'],['skip','Skip'],['favorite','★ Favorite']]){
+  const b=document.createElement('button')
+  b.value=value;b.textContent=label
+  b.title='Rate this moment. Click again to undo.'
+  b.onclick=()=>rate(file,b.getAttribute('aria-pressed')==='true'?'':value,box)
+  box.append(b)
+ }
+ const creator=document.createElement('button')
+ creator.className='creator'
+ creator.textContent='Creator preferences'
+ creator.onclick=()=>openPreferences(file)
+ card.append(grade,box,creator)
+}
 const panel=$('#captionPanel')
 $('#closeCC').onclick=()=>panel.close()
 async function editWords(file){
@@ -711,7 +811,9 @@ async function refresh(){
  const flagged=all.filter(([,m])=>m.review)
  $('#reviewOnly').textContent='Needs review · '+flagged.length
  $('#reviewOnly').hidden=!flagged.length&&!reviewOnly
- const entries=reviewOnly?flagged:all
+ const entries=(reviewOnly?flagged:all).filter(([,m])=>!favoritesOnly||m.feedback==='favorite')
+ $('#empty strong').textContent=all.length?'No clips match these filters':'Your first highlight will appear here'
+ $('#empty p').hidden=!!all.length
  $('#empty').hidden=!!entries.length
  $('#count').textContent=entries.length||''
  const sel=$('#filter'),old=sel.value
@@ -741,6 +843,7 @@ async function refresh(){
  $('#moreSources').hidden=seen.size<=sourceLimit
  loadedSource=seen.has(old)?old:''
  const filtered=loadedSource?seen.get(loadedSource):entries
+ if($('#orderBy').value==='score')filtered.sort((a,b)=>(b[1].highlight?.score??-1)-(a[1].highlight?.score??-1))
  const shown=filtered.slice(0,clipLimit)
  const ids=new Set(shown.map(([f])=>f))
  $('#moreClips').hidden=filtered.length<=shown.length
@@ -748,6 +851,7 @@ async function refresh(){
   nearby.unobserve(card.querySelector('video'))
   card.remove()
  }
+ let nextCard=null
  for(const [f,m] of shown.reverse()){
   const src=m.source,title=m.title
   let a=document.getElementById(f)
@@ -781,6 +885,7 @@ async function refresh(){
    tools.innerHTML='<button>Edit clip</button><button>Social draft</button>'
    tools.firstChild.onclick=()=>openStudio(f,true)
    tools.lastChild.onclick=()=>planClip(f)
+   setupRating(a,f)
    a.append(tools)
    const correct=document.createElement('button')
    correct.className='correct'
@@ -793,8 +898,19 @@ async function refresh(){
    remove.onclick=()=>moveClip(f)
    a.append(remove)
   }
+  if(a.nextElementSibling!==nextCard)$('#grid').insertBefore(a,nextCard)
+  nextCard=a
+  const h=m.highlight
+  a.querySelector('.grade summary').textContent=h?.score==null?'Unscored · Why?':'Highlight score · '+h.score+'/100'
+  a.querySelector('.grade div').textContent=(h?.reasons||[]).join(' · ')+' — Caption cues only. Ratings influence future picks.'
+  if(m.captionConfidence){
+   const c=m.captionConfidence
+   a.querySelector('.grade summary').textContent+=' · Captions '+c.score+'/100'
+   a.querySelector('.grade div').textContent+=' Caption confidence estimates speech alignment and repetition. '+c.reasons.join(' · ')+(m.reactionBonus?' · Facecam motion contributed to ranking.':'')
+  }
+  a.querySelectorAll('.ratings button').forEach(b=>b.setAttribute('aria-pressed',m.feedback===b.value))
   a.querySelector('strong').textContent=(m.edited?'Edited · ':'')+title
-  a.querySelector('small').textContent=(m.start==null?'Offset unknown':(m.kind==='Live'?'From capture start · ':'')+clock(m.start)+' – '+clock(m.start+m.duration))+' · '+(m.duration||'?')+'s'
+  a.querySelector('small').textContent=(m.start==null?'Offset unknown':(m.kind==='Live'?'From capture start · ':'')+clock(m.start)+' – '+clock(m.sourceEnd??(m.start+m.duration)))+' · '+(m.duration||'?')+'s'
   a.querySelector('p').textContent=(m.review?'Review · '+m.checks.join(' · ')+' · ':'')+exportTime(f)+' · '+(m.layout?m.layout+' · ':'')+(m.captionGap>=5?'Caption gap '+m.captionGap+'s · ':'')+(m.excerpt||'')
  }
  sel.hidden=!entries.length

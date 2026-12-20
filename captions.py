@@ -95,15 +95,20 @@ def repair_timing(primary,backup,regions,offset):
     return primary[:i+1]+fill+primary[x:]
 
 def channel_spelling(words,title):
+    if re.search(r'\bNEYOO\b',title,re.I):
+        return [(a,b,re.sub(r'\b(?:Neo|Niyo+|Neyoo|नियो|नियू)\b','NEYOO',word,flags=re.I))
+                for a,b,word in words]
     if not re.search(r'\bN3ON\b',title,re.I): return words
     return [(a,b,re.sub(r'\bNeon\b','N3ON',word)) for a,b,word in words]
 
-def spread(lines):
+def spread(lines,duration=None):
     result=[]
     for s in lines:
         tokens=s.text.strip().split()
         if s.end<=s.start or not tokens: continue
-        step=(s.end-s.start)/len(tokens)
+        end=min(s.end,duration) if duration is not None else s.end
+        if end<=s.start:continue
+        step=(end-s.start)/len(tokens)
         result.extend((s.start+i*step,s.start+(i+1)*step,t) for i,t in enumerate(tokens))
     return result
 
@@ -121,3 +126,53 @@ def longest_gap(path,duration):
         gap=max(gap,a-end)
         end=max(end,b)
     return round(max(gap,duration-end),2)
+
+
+def open_translation(words):
+    """Detect a dangling English clause before accepting fast translation."""
+    if not words:return True
+    tail=' '.join(t.lower() for _,_,t in words[-4:]).strip()
+    return bool(re.search(r"\b(?:(?:we|they|you) are|(?:i am|he is|she is|it is)|the|because|with|and|but|of|to|for)$",tail))
+
+def contextual(words,title=''):
+    """Normalize broadcast vocabulary only when supported by surrounding speech."""
+    words=channel_spelling(words,title)
+    keys=[re.sub('[^a-z0-9]','',w.lower()) for _,_,w in words]
+    show=bool(re.search(r'\bbigg?\s*boss\b',title,re.I))
+    hindi=contains_hindi(words)
+    broadcast=show or bool(re.search(r'watch\s*party|episode|interview|podcast',title,re.I))
+    common={'aapase':'aapse','aavaaj':'awaaz','aavaaz':'awaaz','aavaj':'awaaz',
+            'pahali':'pehli','pahala':'pehla','pahale':'pehle','pahachaan':'pehchaan',
+            'paichaan':'pehchaan','yaadh':'yaad','mujhako':'mujhko','muje':'mujhe',
+            'yad':'yaad','aapako':'aapko','tumako':'tumko','tumhaaraa':'tumhara','kuchh':'kuch'}
+    tv={'sijan':'season','seejan':'season','seezan':'season','episod':'episode',
+        'rilaaks':'relax','rilaiks':'relax','problam':'problem','praablam':'problem',
+        'phainal':'final','audiyans':'audience','votar':'voter','interavyoo':'interview',
+        'hostt':'host','phainale':'finale'}
+    result=[]
+    for i,(a,b,w) in enumerate(words):
+        k=keys[i]
+        prev=keys[i-1] if i else ''
+        nxt=keys[i+1] if i+1<len(keys) else ''
+        change=common.get(k) if hindi else None
+        if broadcast and hindi:
+            change=tv.get(k,change)
+            if k=='vet' and nxt in ('kar','karna','karo','karta','karti'):change='wait'
+            if k=='to' and nxt in ('hai','bhi','sab','kar','phir','hoga','kya','ab','fir','ye','main'):change='toh'
+        if show:
+            if k in ('big','bigg') and nxt in ('boss','bos'):change='Bigg'
+            if k in ('boss','bos') and prev in ('big','bigg'):change='Boss'
+            if k in ('salmaan','salman','salmaa') and hindi:change='Salman'
+        if change:w=re.sub('[A-Za-z0-9]+',change,w,count=1)
+        if hindi and k=='ko' and prev in ('much','mujh','tujh','hum','un') and result and a-result[-1][1]<.12:
+            start,_,last=result[-1]
+            if last.lower()==prev:
+                result[-1]=(start,b,('mujh' if prev=='much' else prev)+w)
+                continue
+        if hindi and k in ('ki','ka','ko','ke','se') and prev=='aap' and result and a-result[-1][1]<.2:
+            start,_,last=result[-1]
+            if last.lower()=='aap':
+                result[-1]=(start,b,last+w)
+                continue
+        result.append((a,b,w))
+    return result

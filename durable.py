@@ -129,17 +129,17 @@ def signature(words):
 def duplicate(words,prior):
     terms=set(signature(words))
     return len(terms)>=6 and any(len(terms&set(old))/len(terms|set(old))>.82 for old in prior)
-def join_tail(folder,prev,piece,seconds,ff):
+def join_tail(folder,prev,piece,seconds,ff,prefix=""):
     # Stream-copy the previous GOPs and new section without another video encode.
-    tail=folder/'tail.mkv'
-    merged=folder/'joined.mkv'
+    tail=folder/(prefix+'tail.mkv')
+    merged=folder/(prefix+'joined.mkv')
     import av
     try:
         ff('-sseof',str(-seconds),'-i',prev,'-c','copy','-avoid_negative_ts','make_zero',tail)
         with av.open(str(tail)) as v:lead=v.duration/1000000
         if not 0<lead<=seconds+5:return piece,0
-        manifest=folder/'parts.txt'
-        manifest.write_text("file 'tail.mkv'\nfile '"+piece.name+"'\n",'ascii')
+        manifest=folder/(prefix+'parts.txt')
+        manifest.write_text("file '"+tail.name+"'\nfile '"+piece.name+"'\n",'ascii')
         ff('-f','concat','-safe','1','-i',manifest,'-c','copy',merged)
         return merged,lead
     except (OSError,RuntimeError,ValueError,TypeError):return piece,0

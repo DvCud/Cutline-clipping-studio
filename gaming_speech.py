@@ -60,17 +60,36 @@ def combine(english,hindi):
     return [(a,max(a,min(b,result[i+1][0])) if i+1<len(result) else max(a,b),t)
             for i,(a,b,t) in enumerate(result)]
 
-def decode(engine,audio):
+def decode(engine,audio,regions=(),confidence=None):
+    evidence=[]
     short=len(audio)<=30*16000
     def run(language,**options):
         segments,_=engine.transcribe(audio,language=language,beam_size=1,temperature=0,
-            word_timestamps=True,vad_filter=False,condition_on_previous_text=False,**options)
-        return captions.clean([(x.start,x.end,x.word.strip()) for s in segments for x in s.words or []])
+            word_timestamps=True,vad_filter=options.pop("vad_filter",False),condition_on_previous_text=False,**options)
+        items=[x for s in segments for x in s.words or []]
+        if language=='hi':
+            evidence.extend((float(x.start),float(x.probability)) for x in items
+                            if isinstance(getattr(x,'probability',None),(int,float)))
+        return captions.clean([(x.start,x.end,x.word.strip()) for x in items])
+    # Hindi is already established by language detection. Avoid an English
+    # transcription pass translating entire Hindi exchanges into English.
+    if any(right[0]-left[1]>=4 for left,right in zip(regions,regions[1:])):
+        # Skip long pauses in the encoder, restoring timestamps via Whisper's VAD.
+        hi=run('hi',vad_filter=True,initial_prompt='Haan bhai, main toh abhi stream pe hoon. Aap kaise ho?')
+    else:
+        hi=run('hi',initial_prompt=HINDI_STYLE,chunk_length=28,
+               no_repeat_ngram_size=5,repetition_penalty=1.05)
+    markers=sum(key(t) in HINDI for _,_,t in hi)
+    if markers>=max(2,len(hi)*.10) and len(hi)>=len(audio)/16000*.55:
+        if confidence is not None:confidence.extend(evidence)
+        return polish(hi)
+    # Sparse Hindi amidst English casting still benefits from dual decoding.
     en=run('en',initial_prompt=GENERAL,chunk_length=10) if short else run('en',initial_prompt=STYLE,
         hotwords=TERMS,chunk_length=14,no_repeat_ngram_size=5)
-    hi=run('hi',initial_prompt=HINDI_STYLE,hotwords=TERMS.replace('spike, clutch','spike'),
-           chunk_length=14 if short else 22,no_repeat_ngram_size=5,repetition_penalty=1.05)
-    result=combine(en,hi)
+    return polish(combine(en,hi))
+
+
+def polish(result):
     # Preserve spoken abbreviations and common peripheral names in Latin text.
     spelling={'radiant':'Radiant','mp44':'MP44','spinbot':'SpinBot','redgear':'Redgear',
               'yooz':'use','chie':'chahiye','thori':'thodi','sonic':'Sonic','dpi':'DPI','fps':'FPS'}

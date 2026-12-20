@@ -14,7 +14,7 @@ import numpy as np
 import imageio_ffmpeg, requests
 from topics import boundaries
 import durable, coverage_check, postiz_link, studio, signals, library, recording, captions, speech_engine, framing, base64
-import kick_replay, workflow, highlights, monitor
+import quality_gate, personalization, kick_replay, workflow, highlights, monitor
 from functools import wraps
 from concurrent.futures import ThreadPoolExecutor
 from hinglish import romanize
@@ -60,7 +60,7 @@ def warm_live(job):
         workflow.event('models_ready','model',job=job,seconds=round(time.monotonic()-start,3))
     except Exception:
         workflow.event('warmup_deferred','model',job=job)
-    if job.get('layout','auto') in ('auto','speaker') and not job.get('stop'):
+    if job.get('effectiveLayout',job.get('layout','auto')) in ('auto','speaker') and not job.get('stop'):
         try:
             start=time.monotonic()
             framing.faces(np.zeros((180,320,3),dtype='uint8'))
@@ -76,13 +76,13 @@ def speech(audio,job):
     prepare_models()
     job['stage']='Listening for Hindi, Hinglish and English'
     try:
-        words=speech_engine.decode(model,audio,translator,title=job.get('title',''))
+        words=speech_engine.decode(model,audio,translator,title=job.get('title',''),hint=job.get('prefs',{}).get('language','auto'),confidence=job.get('_confidence'),languages=job.get('_languages'))
     except RuntimeError:
         if model.model.device!='cuda': raise
         model=None
         model=speech_engine.load_model(cpu=True)
         job['stage']='Transcribing on CPU'
-        words=speech_engine.decode(model,audio,translator,title=job.get('title',''))
+        words=speech_engine.decode(model,audio,translator,title=job.get('title',''),hint=job.get('prefs',{}).get('language','auto'),confidence=job.get('_confidence'),languages=job.get('_languages'))
     words=captions.channel_spelling(words,job.get('title',''))
     if len(audio)>=5*16000:
         regions=highlights.regions(audio)
@@ -92,7 +92,7 @@ def speech(audio,job):
 
 @workflow.trace('translate','model')
 @serialized
-def english_track(dest):
+def english_track(dest,title=''):
     import html
     audio=np.frombuffer(ff('-i',dest,'-vn','-ac','1','-ar','16000','-f','f32le','-'),dtype='<f4')
     global translator
@@ -101,23 +101,28 @@ def english_track(dest):
         if translator is None: translator=speech_engine.load_model(cpu=True)
         engine=translator
     full=getattr(engine,'cutline_full',False) is True
-    def translate(retry=False):
-        params=dict(beam_size=3,no_repeat_ngram_size=5,repetition_penalty=1.05)
-        if retry or not full: params.update(chunk_length=15)
-        segments,_=engine.transcribe(audio,language='hi',task='translate',**params,
-                                    temperature=0,vad_filter=retry or not full,condition_on_previous_text=False)
-        return captions.spread(segments)
-    words=translate()
     duration=len(audio)/16000
+    def translate(retry=False):
+        params=dict(beam_size=3 if retry or not full else 1,no_repeat_ngram_size=5,repetition_penalty=1.05)
+        if (retry and not incomplete) or not full: params.update(chunk_length=15)
+        segments,_=engine.transcribe(audio,language='hi',task='translate',**params,
+                                    temperature=0,vad_filter=(retry and not incomplete) or not full,condition_on_previous_text=False)
+        return captions.spread(segments,duration)
+    incomplete=False
+    words=translate()
     if full:
         regions=highlights.regions(audio)
         score,needs_retry=captions.quality(words,regions,duration)
-        if needs_retry:
+        incomplete=captions.open_translation(words)
+        if needs_retry or incomplete:
             with workflow.step('retry_translation','model'):
                 alt=translate(True)
-                if captions.quality(alt,regions,duration)[0]>score:
+                alt_score=captions.quality(alt,regions,duration)[0]
+                if alt and not captions.open_translation(alt) and (alt_score>score or
+                        (incomplete and alt_score>=score-.12)):
                     words=alt
                     workflow.event('replaced_translation')
+    words=captions.contextual(words,title)
     cues=['WEBVTT','']
     for group in captions.groups(words,0,duration):
         times=[stamp(t).replace(',','.') for t in (group[0][0],group[-1][1])]
@@ -129,7 +134,7 @@ def english_track(dest):
     return False
 
 @workflow.trace('rank','fixed')
-def moments(audio, words, require_speech=False,weights=None):
+def moments(audio, words, require_speech=False,weights=None,prefs=None,evidence=None):
     # Compare adjacent 15-second blocks with cosine similarity.
     duration=len(audio)/16000
     n = len(audio)//16000
@@ -155,16 +160,17 @@ def moments(audio, words, require_speech=False,weights=None):
     for i,(start,end,text) in enumerate(words):
         if end not in end_set: continue
         following=words[i+1][0] if i+1<len(words) else duration
-        complete=text.endswith(('.', '!', '?',chr(2404))) and not text.endswith('...')
+        complete=(text.endswith(('.', '!', '?',chr(2404))) and not text.endswith('...')) or coverage_check.resolved(words[i:i+1])
         breaks[end]=(min(duration,end+.25,max(end,following)),complete)
     choices=[]
     times=[w[0] for w in words]
     ordered=all(a<=b for a,b in zip(times,times[1:]))
     seen=set()
+    target=(prefs or {}).get("seconds",36)
     for peak in range(0,n,2):
-        a=max(0,min(peak-13,n-34))
+        a=max(0,min(peak-round(target*.36),n-target+2))
         a=min([s for s in starts if abs(s-a)<7] or [a],key=lambda s:abs(s-a)+min(abs(cuts-s))*.25)
-        b=min(n,a+36)
+        b=min(n,a+target)
         nearest=min((s for s in ends if abs(s-b)<7 and s>a+18),
                     key=lambda s:abs(s-b)-(2 if breaks[s][1] else 0),default=None)
         if require_speech and (nearest is None or not breaks[nearest][1]):
@@ -181,6 +187,10 @@ def moments(audio, words, require_speech=False,weights=None):
         if (a,b) in seen: continue
         seen.add((a,b))
         lines=words[bisect_left(times,a):bisect_left(times,b)] if ordered else [w for w in words if a<=w[0]<b]
+        if evidence:
+            regions,spans,events=evidence
+            evidence_score=quality_gate.assess(lines,a,b,regions,spans)
+            if evidence_score['reject']:continue
         if require_speech:
             spoken={int(t) for t,_,word in lines if any(c.isalpha() for c in word)}
             if len(spoken)<min(6,max(2,int((b-a)/4))): continue
@@ -195,6 +205,9 @@ def moments(audio, words, require_speech=False,weights=None):
             if lines and lines[-1][2].lower().strip('.,!?') in ('the','and','or','but','to','a','with','ki','aur'):score-=.8
             gap=max((right[0]-left[1] for left,right in zip(lines,lines[1:])),default=0)
             score-=min(.55,max(0,gap-4)*.12)
+        if evidence:
+            score+=quality_gate.reaction_bonus(events,a,b)+evidence_score['score']/200
+        score+=personalization.bonus(prefs,lines,b-a)
         choices.append((score+signals.bonus(weights,a,b),a,b,lines))
     chosen=[]
     for score,a,b,lines in sorted(choices,reverse=True):
@@ -209,6 +222,12 @@ def stamp(s):
 
 @workflow.trace('render','fixed')
 def render(path,a,b,lines,dest,live=False,job=None):
+    source_end=b
+    cuts=coverage_check.quiet_cuts(lines,job.get('regions',[]),a,b) if live and job else []
+    original_lines=lines
+    if cuts:
+        lines=coverage_check.retime(lines,cuts)
+        b-=sum(y-x for x,y in cuts)
     groups=list(captions.groups(lines,a,b))
     sub=Path(dest.stem+'.srt')
     graph='[0:v]split[fg][bg];[bg]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,boxblur=24:2,eq=brightness=-0.17[back];[fg]scale=720:1280:force_original_aspect_ratio=decrease[front];[back][front]overlay=(W-w)/2:(H-h)/2,setsar=1'
@@ -222,7 +241,7 @@ def render(path,a,b,lines,dest,live=False,job=None):
         job['stage']='Choosing camera framing'
         try:
             with workflow.step('camera_framing','model'):
-                graph,label,spans=framing.plan(FF,inputs[0],a,b,lines,job.get('layout','auto'),wide)
+                graph,label,spans=framing.plan(FF,inputs[0],a,source_end,original_lines,job.get('effectiveLayout',job.get('layout','auto')),wide,job.get('lastCamera'))
             workflow.event('layout_selected',layout=label,shots=len(spans))
             if graph!=wide:
                 # Render the first planned close-up as a small dashboard preview.
@@ -235,6 +254,7 @@ def render(path,a,b,lines,dest,live=False,job=None):
             workflow.event('layout_fallback',reason=type(exc).__name__)
             graph,label=wide,'Full frame'
         job.update(framing=label,stage='Rendering vertical video')
+        job['lastCamera']=label.split()[-1].lower() if label.startswith('Facecam ') else None
     subtitle=''
     if groups:
         with sub.open('w',encoding='utf8') as f:
@@ -253,10 +273,17 @@ def render(path,a,b,lines,dest,live=False,job=None):
         args=[arg for track in inputs for arg in ('-ss',str(a),'-i',track)]
         def encode(*codec):
             # Encode both versions from the same frames. Reuse final audio on later caption edits.
-            video=graph+(',split[clean][caption];[caption]null' if keep else '')+subtitle+'[out]'
+            audio_filter='loudnorm=I=-16:TP=-1.5:LRA=11'
+            base=graph
+            if cuts:
+                # Keep audio, camera and caption clocks on the same timeline.
+                skip='+'.join(f'between(t,{x-a:.5f},{y-a:.5f})' for x,y in cuts)
+                base=graph+f",select='not({skip})',setpts=N/FRAME_RATE/TB"
+                audio_filter=f"aselect='not({skip})',asetpts=N/SR/TB,"+audio_filter
+            video=base+(',split[clean][caption];[caption]null' if keep else '')+subtitle+'[out]'
             extra=['-map','[clean]','-t',str(b-a),*codec,'-pix_fmt','yuv420p',clean] if keep else []
             ff(*args,'-filter_complex',video,'-map','[out]','-map',f'{len(inputs)-1}:a:0','-t',str(b-a),
-               '-af','loudnorm=I=-16:TP=-1.5:LRA=11','-ar','48000','-c:a','aac',
+               '-af',audio_filter,'-ar','48000','-c:a','aac',
                *codec,'-pix_fmt','yuv420p','-movflags','+faststart',tmp,*extra)
         hardware=False
         if live:
@@ -279,6 +306,7 @@ def render(path,a,b,lines,dest,live=False,job=None):
         if keep:clean.replace(dest.with_suffix('.master.mp4'))
         tmp.replace(dest)
         if groups: dest.with_suffix('.srt').write_bytes(sub.read_bytes())
+        return cuts
     finally:
         if sub.resolve()!=dest.with_suffix('.srt').resolve(): sub.unlink(missing_ok=True)
         tmp.unlink(missing_ok=True)
@@ -306,10 +334,33 @@ def analyze(path,job):
     job['stage']='Listening for peaks'
     audio=np.frombuffer(ff('-i',path,'-vn','-ac','1','-ar','16000','-f','f32le','-'),dtype='<f4')
     if len(audio)<5*16000: return 0,[]
-    with ThreadPoolExecutor(max_workers=1) as executor:
+    live=job.get('live')
+    if live:
+        regions=highlights.regions(audio)
+        spans=quality_gate.classify(audio,regions)
+        windows=quality_gate.windows(len(audio)/16000,regions,spans)
+        workflow.event('audio_gate',music=sum(k=='music' for _,_,k in spans),
+                       noise=sum(k=='noise' for _,_,k in spans),windows=len(windows))
+        if not windows:
+            job['gateReason']='Waiting for dialogue above music or noise'
+            return len(audio)/16000,[]
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        if live:camera=executor.submit(quality_gate.reactions,FF,path,len(audio)/16000,job.get('lastCamera'))
         scene=executor.submit(signals.scan,FF,path,0,len(audio)/16000)
         try:
-            words=speech(audio,job)
+            if live:
+                words=[]
+                confidence=[]
+                job['hindiSpans']=[]
+                for start,stop in windows:
+                    job['_confidence']=[]
+                    job['_languages']=[]
+                    group=speech(audio[round(start*16000):round(stop*16000)],job)
+                    if 'hi' in job.pop('_languages'):job['hindiSpans'].append((start,stop))
+                    confidence.extend((start+t,p) for t,p in job.pop('_confidence'))
+                    words.extend((start+x,start+y,t) for x,y,t in group)
+                words=quality_gate.clean(captions.contextual(captions.clean(words),job.get('title','')),regions)
+            else:words=speech(audio,job)
         except Exception as exc:
             job['note']='Captions unavailable · using sound peaks ('+type(exc).__name__+')'
             words=[]
@@ -318,13 +369,47 @@ def analyze(path,job):
     if job.get('live'):
         if not words and job.get('note','').startswith('Captions unavailable'):
             raise RuntimeError('Live transcription failed')
-        regions=highlights.regions(audio)
-        ranked=moments(audio,captions.clean(words),True,weights)
-        ranked=[(score,a,*coverage_check.finish(group,a,b)) for score,a,b,group in ranked]
+        events=camera.result()
+        job['reactionEvents']=events
+        job['gateReason']='Waiting for clear speech'
+        job['captionRatings']={}
+        ranked=[]
+        for start,stop in windows:
+            if stop-start<5:continue
+            if stop-start<13 and (start>0 or stop<len(audio)/16000):
+                group=[w for w in words if start<=w[0]<stop]
+                ranked.append((quality_gate.reaction_bonus(events,start,stop),start,stop,group))
+                continue
+            # Score within the speech island so music cannot move the boundaries.
+            local=[(x-start,y-start,w) for x,y,w in words if start<=x<stop]
+            relative=lambda pairs:[(x-start,y-start) for x,y in pairs]
+            evidence=(relative(regions),[(x-start,y-start,k) for x,y,k in spans],
+                      [(t-start,v) for t,v in events])
+            for score,a,b,group in moments(audio[round(start*16000):round(stop*16000)],local,True,
+                    weights[int(start):],job.get('prefs'),evidence):
+                ranked.append((score,start+a,start+b,[(x+start,y+start,w) for x,y,w in group]))
+        ranked.sort(key=lambda r:r[0],reverse=True)
+        job['regions']=coverage_check.pause_regions(audio,regions,weights)
+        checked=[]
+        for score,a,b,group in ranked:
+            a,b,group,issues=coverage_check.refine(group,a,b,regions)
+            if any(issue in issues for issue in ('Incomplete thought','Unrelated moderation aside')):continue
+            if 'Check ending' in issues and not coverage_check.resolved(group):continue
+            if b-a<5 or len(group)<5:continue
+            b=quality_gate.speech_end(b,len(audio)/16000,regions,words)
+            rating=quality_gate.assess(group,a,b,regions,spans,confidence)
+            if rating['reject']:
+                workflow.event('reject_caption',score=rating['score'])
+                continue
+            job['captionRatings'][str(a)]=rating
+            checked.append((score,a,b,group))
+        if ranked and not checked:job['gateReason']='Skipped an incomplete or low-confidence highlight'
+        workflow.event('quality_gate',candidates=len(ranked),accepted=len(checked),reaction_samples=len(events))
+        ranked=checked
         ranked.sort(key=lambda item:len(coverage_check.report(item[3],item[1],item[2],regions)))
         job['qualityChecks']={str(a):coverage_check.report(group,a,b,regions) for _,a,b,group in ranked}
         return len(audio)/16000,ranked
-    return len(audio)/16000,moments(audio,words,weights=weights)
+    return len(audio)/16000,moments(audio,words,weights=weights,prefs=job.get("prefs"))
 
 def publish(items,job):
     for _,offset,path,a,b,lines in items:
@@ -340,29 +425,44 @@ def publish(items,job):
             name=durable.db.slot(job,slot,name)
             prev=library.lookup(OUT,name)
             if prev.is_file() and library.read_meta(prev).get('run')==job['run_id']:continue
+        rating=job.get('captionRatings',{}).get(str(a))
+        if rating and rating['reject']:continue
+        reaction=quality_gate.reaction_bonus(job.get('reactionEvents',[]),a,b)
         dest=folder/name
-        hindi=captions.contains_hindi(lines)
+        hindi=captions.contains_hindi(lines) or (job.get('live') and quality_gate.overlap(job.get('hindiSpans',[]),a,b)>0)
         with workflow.step('romanize_and_clean'):
             lines=durable.replace(captions.clean(lines),durable.prefs(job.get('creator')))
         with library.lock: library.pending_exports.add(dest.name)
         try:
             with durable.encoder:
-                render(path,a,b,lines,dest,live=job.get('live',False),job=job)
+                cuts=render(path,a,b,lines,dest,live=job.get('live',False),job=job) or []
+            original_end=b
+            if cuts:
+                lines=coverage_check.retime(lines,cuts)
+                b-=sum(y-x for x,y in cuts)
+                workflow.event('pause_trim',seconds=round(original_end-b,3))
             meta=dict(source=job['source'],title=job['title'],start=round(offset+a),
                       kind=job.get('kind','Recording'),capture=job.get('started'),layout=job.get('framing'),
                       duration=round(b-a),excerpt=' '.join(t for _,_,t in lines[:12]))
+            if rating:
+                meta.update(captionConfidence=rating,reactionBonus=reaction)
+            if cuts: meta['sourceEnd']=round(offset+original_end,2)
+            if cuts: meta['removedPauses']=[[round(x-a,3),round(y-a,3)] for x,y in cuts]
             if durable.active(job):
                 issues=job.get('qualityChecks',{}).get(str(a),coverage_check.report(lines,a,b,[]))
-                if job.get('layout')=='speaker' and job.get('framing')=='Full frame':issues.append('Check crop')
+                if rating and (rating['score']<70 or 'Short speech sample' in rating['reasons']):issues=issues+(rating['reasons'] or ['Check captions'])
+                if job.get('effectiveLayout',job.get('layout'))=='speaker' and job.get('framing')=='Full frame':issues.append('Check crop')
                 meta.update(run=job['run_id'],creator=job.get('creator',job['source']),checks=issues,
                             review=bool(issues),master=dest.with_suffix('.master.mp4').exists())
                 if lines:
                     dest.with_suffix('.words.json').write_text(json.dumps([[max(0,round(t-a,3)),min(round(b-a,3),round(e-a,3)),w] for t,e,w in lines]),'utf8')
             meta['captionGap']=captions.longest_gap(dest.with_suffix('.srt'),b-a)
+            if job.get('profileKey'): meta['profileKey']=job['profileKey']
+            meta['highlight']=personalization.estimate(' '.join(w for _,_,w in lines),b-a,meta['captionGap'])
             workflow.event('caption_coverage',longest_gap=meta['captionGap'])
             if hindi:
                 job['stage']='Preparing English subtitles'
-                try: meta['english']=english_track(dest)
+                try: meta['english']=english_track(dest,job.get('title',''))
                 except Exception:
                     job['note']='English translation unavailable. Hinglish captions saved.'
             meta['social']=studio.suggest(meta)
@@ -370,7 +470,7 @@ def publish(items,job):
             library.summary(folder)
             job['count']+=1
             if job.get('live'):
-                job['lastCut']=offset+b
+                job['lastCut']=offset+original_end
                 job['signatures']=(job.get('signatures',[])+[durable.signature(lines)])[-12:]
             durable.save(job)
             if job.get('watch'): watches.progress(job)
@@ -440,11 +540,23 @@ def shortlist(pool,candidates,limit):
             nearest[i]=min(nearest[i],abs(times[i]-times[winner]))
     return chosen
 
+def apply_preferences(url,info,job):
+    creator=info.get('channel_id') or info.get('uploader_id') or info.get('channel')
+    fallback=durable.identity(url) if urlsplit(url).hostname else job['source']
+    job['creator']=str(creator or fallback)
+    job['profileKey']=personalization.scope(url,job['creator'])
+    job['prefs']=personalization.for_job(durable.db,library.snapshot(OUT)['clips'],job['profileKey'],job['source'])
+    job['effectiveLayout']=job['prefs']['layout'] if job.get('layout','auto')=='auto' else job['layout']
+    workflow.event('creator_preferences',votes=sum(job['prefs']['votes'].values()),learning=job['prefs']['learn'])
+
 def download_recording(url,job):
     import tempfile
     job.update(eta=None,progress=0)
     with tempfile.TemporaryDirectory(dir=ROOT/'work') as folder:
         info=recording.download(url,job,Path(folder))
+        if 'prefs' not in job:
+            job['source']=job.get('source') or library.source_id(info,uuid.uuid4().hex)
+            apply_preferences(url,info,job)
         process_recording(info,job,Path(folder))
 
 def capture(url,job):
@@ -491,7 +603,7 @@ def process_recording(info,job,folder):
             try: lines=speech(audio,job)
             except Exception as exc: job['note']='Speech recognition unavailable: '+type(exc).__name__
         batch=[]
-        for score,a,b,group in moments(audio,lines,weights=signals.engagement(signals.scan(FF,tracks[0],offset,360,info.get('heatmap')),offset)):
+        for score,a,b,group in moments(audio,lines,prefs=job.get("prefs"),weights=signals.engagement(signals.scan(FF,tracks[0],offset,360,info.get('heatmap')),offset)):
             if limit and group:
                 if has_intro and offset+a<240: score*=.45
                 if group[0][2][:1].isupper(): score+=.35
@@ -587,24 +699,49 @@ def fast_replay(info,job):
                 except (ValueError,RuntimeError,OSError):
                     job['note']='Some highlights were ranked from audio alone.'
             with workflow.step('compare_highlights'):
-                ranked=[(score+highlights.content_score(reviewed[a],b-a) if a in reviewed else score,a,b)
+                ranked=[(score+highlights.content_score(reviewed[a],b-a)+personalization.bonus(job.get("prefs"),reviewed[a],b-a) if a in reviewed else score,a,b)
                         for score,a,b in pool]
                 pool=highlights.diverse(ranked,limit,duration,reviewed)
                 workflow.event('finalists',reviewed=len(reviewed),starts=[round(x[1]) for x in pool])
             job['target']=len(pool)
             export(full,pool,Path(folder))
 
-def live_piece(folder,piece,job):
+def analyze_piece(folder,piece,job):
+    i=int(piece.stem)
+    previous=folder/f'{i-1:06}.mkv'
+    unused=job.get('liveOffset',0)-job.get('lastCut',0)
+    path,lead=piece,0
+    if previous.exists() and unused>=2:
+        path,lead=durable.join_tail(folder,previous,piece,min(10,unused),ff,prefix=f'pass{i}-')
+    duration,choices=analyze(path,job)
+    state={k:job[k] for k in ('qualityChecks','regions','hindiSpans','reactionEvents','captionRatings','gateReason','note') if k in job}
+    return path,lead,duration,choices,state
+
+
+def overlap_export(publish_current,prepare_next,ready):
+    """One speculative section at most. Never access an open capture file."""
+    from contextvars import copy_context
+    finished=threading.Event()
+    def wait_for_section():
+        while not finished.is_set():
+            if ready():return prepare_next()
+            finished.wait(.2)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future=pool.submit(copy_context().run,wait_for_section)
+        try:publish_current()
+        finally:finished.set()
+        return future.result()
+
+
+def live_piece(folder,piece,job,ahead=None,closed=None):
     i=int(piece.stem)
     job['nextPiece']=i
     durable.save(job)
     previous=folder/f'{i-1:06}.mkv'
     base=job.get('liveOffset',0)
-    unused=base-job.get('lastCut',0)
-    path,lead=piece,0
-    if previous.exists() and unused>=2:
-        path,lead=durable.join_tail(folder,previous,piece,min(10,unused),ff)
-    duration,choices=analyze(path,job)
+    prepared=ahead.pop(i,None) if ahead is not None else None
+    path,lead,duration,choices,state=prepared or analyze_piece(folder,piece,job)
+    if prepared:job.update(state)
     origin=base-lead
     job['scanned']=max(base,origin+duration)
     batch=[]
@@ -618,11 +755,26 @@ def live_piece(folder,piece,job):
     # Prefer one coherent thought over several adjacent fragments.
     batch=batch[:1]
     job['batchEnd']=job['count']+len(batch)
-    publish(batch,job)
+    if ahead is not None and batch and (not job.get('limit') or job['count']+1<job['limit']):
+        expected=origin+batch[0][4]
+        following=folder/f'{i+1:06}.mkv'
+        snapshot=dict(job,liveOffset=job['scanned'],lastCut=expected)
+        def ready():
+            return (not job.get('stop') and following.exists() and
+                    ((folder/f'{i+2:06}.mkv').exists() or (closed and closed())))
+        def prepare():
+            workflow.event('overlap_analysis',section=i+1)
+            try:return analyze_piece(folder,following,snapshot)
+            except Exception as exc:
+                workflow.event('overlap_retry',reason=type(exc).__name__)
+                return None
+        result=overlap_export(lambda:publish(batch,job),prepare,ready)
+        if result and job.get('lastCut')==expected:ahead[i+1]=result
+    else:publish(batch,job)
     job.update(nextPiece=i+1,liveOffset=job['scanned'])
     durable.save(job)
     previous.unlink(missing_ok=True)
-    for name in ('tail.mkv','joined.mkv','parts.txt'):(folder/name).unlink(missing_ok=True)
+    for name in ('tail.mkv','joined.mkv','parts.txt'):(folder/f'pass{i}-{name}').unlink(missing_ok=True)
     return batch
 
 def resume_capture(j):
@@ -685,8 +837,7 @@ def segment_source(url,job,local=None,live_info=None):
     job.update(source=job.get("source") or library.source_id(info,uuid.uuid4().hex),live=bool(live),duration=info.get('duration') or 0,
                started=time.time(),scanned=0,renderSeconds=15,progress=0,
                kind='Live' if live else ('Replay' if info.get('was_live') or info.get('live_status') in ('was_live','post_live') else 'Recording'))
-    creator=info.get('channel_id') or info.get('uploader_id') or info.get('channel')
-    job['creator']=str(creator or durable.identity(job.get('url','https://example.org/')))
+    apply_preferences(url,info,job)
     if live and durable.active(job):
         broadcast=library.source_id(info,job['source'])
         if job.get('broadcast') and job['broadcast']!=broadcast:
@@ -741,6 +892,7 @@ def segment_source(url,job,local=None,live_info=None):
         threading.Thread(target=warm_live,args=(job,),daemon=True).start()
     if durable.active(job) and live:threading.Thread(target=guard_capture,args=(proc,folder,job),daemon=True).start()
     i=first
+    ahead={}
     try:
         while True:
             if job.get('stop') and proc.poll() is None:
@@ -754,10 +906,10 @@ def segment_source(url,job,local=None,live_info=None):
             if piece.exists() and (done or (folder/f'{i+1:06}.mkv').exists()):
                 workflow.event('section_received','external',section=i)
                 if live and durable.active(job):
-                    batch=live_piece(folder,piece,job)
+                    batch=live_piece(folder,piece,job,ahead,lambda:proc.poll() is not None)
                     if limit and job['count']>=limit:return
                     job['nextPass']=time.time()+max(0,LIVE_SECONDS-(time.time()-job['started']-job['scanned']))
-                    job['stage']='Recording live' if batch else 'Waiting for clear speech'
+                    job['stage']='Recording live' if batch else job.get('gateReason','Waiting for clear speech')
                     i+=1
                     continue
                 duration,highlights=analyze(piece,job)
@@ -792,6 +944,7 @@ def segment_source(url,job,local=None,live_info=None):
     finally:
         if proc.poll() is None: proc.kill(); proc.wait()
         for part in folder.glob('*.mkv'): part.unlink()
+        for manifest in folder.glob('pass*-parts.txt'):manifest.unlink(missing_ok=True)
         if not any(folder.iterdir()): folder.rmdir()
 
 def run_job(url,j,info=None):
@@ -908,11 +1061,12 @@ class Handler(BaseHTTPRequestHandler):
             except LookupError: return self.send_error(409)
             except (ValueError,TypeError,AttributeError): return self.send_error(400)
             except Exception: return self.send_error(502)
-        if self.path in ('/edit','/plan','/suggest','/captions','/batch'):
+        if self.path in ('/feedback','/profile','/edit','/plan','/suggest','/captions','/batch'):
             try:
                 payload=json.loads(data)
                 result={}
-                if self.path=='/batch':
+                if self.path in ('/feedback','/profile'): result=personalization.update(OUT,payload,self.path=='/feedback')
+                elif self.path=='/batch':
                     result=library.batch(OUT,payload['files'],payload.get('restore') is True,studio.busy)
                 elif self.path=='/captions': result=studio.caption_data(OUT,payload,ff)
                 elif self.path=='/edit': result=studio.edit(OUT,payload,ff)

@@ -36,7 +36,7 @@ def load_model(cpu=False):
 def fragmented_dialogue(language,regions,samples):
     return language=='en' and len(regions)>=6 and samples>=8*16000
 
-def decode(engine,audio,detector=None,*,title=''):
+def decode(engine,audio,detector=None,*,title='',hint='auto',confidence=None,languages=None):
     import re
     from hinglish import has_urdu
     opts=dict(task='transcribe',beam_size=1,temperature=0,vad_filter=True,
@@ -49,11 +49,12 @@ def decode(engine,audio,detector=None,*,title=''):
     # Bound retries to one pass per window, even if each short line is Urdu.
     for offset in range(0,len(audio),45*16000):
         part=audio[offset:offset+45*16000]
-        language=None
-        if gpu or type(engine).__module__.startswith('faster_whisper'):
+        language=hint if hint in ('hi','en') else None
+        if not language and (gpu or type(engine).__module__.startswith('faster_whisper')):
             lang,_,_=(detector or engine).detect_language(audio=part)
             if lang in ('hi','ur'): language='hi'
             elif lang=='en': language='en'
+        if languages is not None:languages.append(language)
         params=opts.copy()
         regions=highlights.regions(part) if (full or not gpu and language in ('en','hi')) and len(part)>=16000 else []
         if not gpu:
@@ -68,14 +69,16 @@ def decode(engine,audio,detector=None,*,title=''):
                 original={k:getattr(extractor,k) for k in ('n_samples','nb_max_frames') if hasattr(extractor,k)}
                 try:
                     with workflow.step('gaming_captions','model'):
-                        mixed=gaming_speech.decode(engine,part)
+                        evidence=[]
+                        mixed=gaming_speech.decode(engine,part,regions,evidence)
                 finally:
                     for k,v in original.items(): setattr(extractor,k,v)
                 text=' '.join(t.lower() for _,_,t in mixed)
-                if (mixed and not any(s in text for s in ('bhai, ye kya play tha','hinglish esports livestream',
+                if (mixed and not any(s in text for s in ('main toh abhi stream pe hoon','bhai, ye kya play tha','hinglish esports livestream',
                         'bhai, ye toh bahut achha play','valorant, esports, lcq','sensitivity, dpi, mousepad'))
                         and captions.quality(mixed,regions,len(part)/16000)[0]>.53
                         and any(gaming_speech.key(t) in gaming_speech.HINDI for _,_,t in mixed)):
+                    if confidence is not None:confidence.extend((offset/16000+a,p) for a,p in evidence)
                     result.extend((offset/16000+a,offset/16000+b,t) for a,b,t in mixed)
                     continue
         dialogue=fragmented_dialogue(language,regions,len(part))
@@ -90,7 +93,14 @@ def decode(engine,audio,detector=None,*,title=''):
             params.update(chunk_length=18,initial_prompt='Hindi and English. Haan bhai, aap kaise ho?',
                           no_repeat_ngram_size=5,repetition_penalty=1.05)
         segments,_=engine.transcribe(part,language=language,**params)
+        probabilities={}
         def unpack(segments):
+            segments=list(segments)
+            if confidence is not None:
+                for s in segments:
+                    for w in s.words or []:
+                        if isinstance(getattr(w,'probability',None),(float,int)):
+                            probabilities[offset/16000+w.start]=float(w.probability)
             return [(offset/16000+w.start,offset/16000+w.end,w.word.strip())
                     for s in segments for w in s.words or [] if w.word.strip()]
         def normalize(items):
@@ -134,5 +144,6 @@ def decode(engine,audio,detector=None,*,title=''):
                             captions.safe_retry(words,alternative,regions,offset/16000)):
                         words=alternative
                         workflow.event('replaced_transcript')
+        if confidence is not None:confidence.extend((a,probabilities[a]) for a,_,_ in words if a in probabilities)
         result.extend(words)
     return result

@@ -94,7 +94,7 @@ def scan(info,job,ffmpeg,moments,clock):
             if raw.returncode or abs(len(audio)/16000-(end-offset))>3:
                 raise Unavailable('Audio is incomplete')
             if len(audio)<80000: continue
-            local=highlights.candidates(audio,highlights.signals.scan(ffmpeg,buffer,0,end-offset))
+            local=highlights.candidates(audio,highlights.signals.scan(ffmpeg,buffer,0,end-offset),job.get('prefs',{}).get('seconds',36))
             candidates=[(score,offset+a,offset+b) for score,a,b in local]
             # Cache only shortlisted audio for bounded second-pass review.
             if job.get('limit') and job.get('reviewDir') and local:

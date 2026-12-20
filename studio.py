@@ -116,6 +116,26 @@ def retime(src,dest,start,end):
     dest.write_text(content,'utf8')
     return ' '.join(t for _,_,t in cues)[:150]
 
+def source_span(meta,a,b):
+    """Map an edited playback interval back across omitted source pauses."""
+    if meta.get('start') is None:return None
+    cuts=meta.get('removedPauses',[])
+    left,right=a,b
+    kept=[]
+    for x,y in cuts:
+        if x<=left:
+            left+=y-x
+            right+=y-x
+        elif x<right:
+            kept.append([round(x-left,3),round(y-left,3)])
+            right+=y-x
+    if cuts:
+        meta['sourceEnd']=round(meta['start']+right,2)
+        meta['removedPauses']=kept
+    else:meta.pop('sourceEnd',None)
+    return round(meta['start']+left,2)
+
+
 def edit(root,data,ff):
     import av
     with library.lock:
@@ -141,10 +161,10 @@ def edit(root,data,ff):
                 vf=f'crop=trunc(iw/{zoom}/2)*2:trunc(ih/{zoom}/2)*2:(iw-ow)*{x}:(ih-oh)*{y},scale=720:1280,setsar=1'
                 ff('-ss',str(a),'-i',p,'-t',str(b-a),'-vf',vf,'-c:v','libx264','-preset','veryfast','-crf','19','-c:a','aac','-movflags','+faststart',tmp)
                 m=library.read_meta(p)
-                for k in ('social','run','master','review','checks'): m.pop(k,None)
+                for k in ('social','run','master','review','checks','highlight','feedback','captionConfidence','reactionBonus'): m.pop(k,None)
                 excerpt=retime(p.with_suffix('.srt'),dest.with_suffix('.srt'),a,b)
                 english=retime(p.with_suffix('.en.vtt'),dest.with_suffix('.en.vtt'),a,b)
-                m.update(start=round(m['start']+a,2) if m.get('start') is not None else None,duration=round(b-a,2),
+                m.update(start=source_span(m,a,b),duration=round(b-a,2),
                          derivedFrom=p.name,edited=True,english=bool(english),excerpt=excerpt)
                 m['captionGap']=captions.longest_gap(dest.with_suffix('.srt'),b-a)
                 m['social']=suggest(m)
@@ -218,6 +238,8 @@ def caption_data(root,data,ff):
             vf=f"subtitles={srt.relative_to(root.parent).as_posix()}:force_style='FontName=Arial,FontSize=13,Bold=1,Outline=1,MarginV={margin}'"
             ff('-i',master,'-i',p,'-map','0:v','-map','1:a','-vf',vf,'-c:v','libx264','-preset','veryfast','-crf','19','-c:a','copy','-movflags','+faststart',dest)
             dest.with_suffix('.words.json').write_text(json.dumps(timed),'utf8')
+            m.pop('highlight',None)
+            m.pop('captionConfidence',None)
             m.update(excerpt=' '.join(w for _,_,w in timed[:12]),captionGap=captions.longest_gap(srt,duration))
             if m.get('social',{}).get('status')=='Suggested':m['social']=suggest(m)
             dest.with_suffix('.json').write_text(json.dumps(m),'utf8')

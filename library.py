@@ -1,4 +1,5 @@
 """Disk library for Cutline exports. Keep browser media URLs independent of folder names."""
+import personalization
 import hashlib
 import json
 import re
@@ -79,6 +80,7 @@ def snapshot(root,revision=None):
                 meta.setdefault('source',p.parent.name.rsplit('[',1)[1][:-1])
                 meta.setdefault('title','Earlier clip')
                 meta['folder']=p.parent.name
+                personalization.enrich(p,meta)
                 clips[p.name]=meta
             payload=dict(clips=clips,trash=deleted(root))
             payload['revision']=hashlib.sha256(json.dumps(payload).encode()).hexdigest()[:24]
@@ -165,7 +167,7 @@ def _summary(folder):
         m=read_meta(p)
         start=m.get('start')
         duration=m.get('duration')
-        span='Offset unknown' if start is None else clock(start)+' - '+clock(start+(duration or 0))
+        span='Offset unknown' if start is None else clock(start)+' - '+clock(m.get('sourceEnd',start+(duration or 0)))
         saved=datetime.strptime(p.name[:15],'%Y%m%d-%H%M%S')
         rows.append((start or 0,f"{span}  |  {duration or '?'}s  |  {saved:%Y-%m-%d %H:%M:%S}  |  {p.name}"))
     text=[folder.name,f'Total clips: {len(rows)}','',

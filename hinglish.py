@@ -3,6 +3,10 @@ import re
 import unicodedata
 
 COMMON = dict(pair.split(':') for pair in """
+उनका:unka उनकी:unki उनके:unke उसका:uska उसकी:uski लिया:liya दिया:diya समझा:samjha समझे:samjhe
+देना:dena लेना:lena करना:karna बताना:batana फालतू:faltu फालतु:faltu भाइ:bhai भैया:bhaiya
+रिकोर्ड:record रिकॉर्ड:record रिकार्ड:record नंबर:number नम्बर:number थर्ड:third फर्स्ट:first सेकंड:second फोर्थ:fourth
+पोजिशन:position पोज़िशन:position स्पैम:spam बैन:ban मॉड:mod स्ट्रीम:stream क्लिप:clip
 का:ka की:ki के:ke था:tha थी:thi थे:the ना:na तो:to जो:jo इस:is उस:us
 मेरा:mera मेरी:meri हमारे:hamare हमारा:hamara अपना:apna अपने:apne
 आ:aa जा:ja खा:kha देखा:dekha पता:pata बड़ा:bada थोड़ा:thoda
@@ -28,6 +32,10 @@ COMMON = dict(pair.split(':') for pair in """
 इंटरनेट:internet रिपोर्ट:report न्यूज़:news क्लिप:clip फॉलो:follow सपोर्ट:support सर:sir सरप्राइज:surprise
 कोई:koi आपकी:aapki आपके:aapke अपनी:apni जाएगी:jaayegi आए:aaye आना:aana बोल:bol बोलो:bolo बोला:bola दीजिए:dijiye
 या:ya सबको:sabko दिया:diya पूछा:poocha सफर:safar लायक:laayak डाला:daala
+शो:show सीजन:season सीज़न:season एपिसोड:episode स्टेज:stage राउंड:round फिनाले:finale होस्ट:host
+विनर:winner ग्रैंड:grand बिग:Big बॉस:Boss टॉप:top प्रॉब्लम:problem प्राब्लम:problem रिलैक्स:relax रिलाक्स:relax
+बेबी:baby फाइव:five फोर:four वीक:week वीकेंड:weekend टाइमिंग:timing सुपर:super म्यूजिक:music
+आवाज़:awaaz आवाज:awaaz राज़:raaz पहचान:pehchaan आपसे:aapse मुझको:mujhko पहली:pehli पहले:pehle
 नमस्ते:namaste इंडिया:India इंग्लिश:English हिंदी:Hindi हिन्दी:Hindi
 वीडियो:video विडियो:video गेम:game गेमिंग:gaming मैच:match टीम:team स्ट्रीम:stream
 लाइव:live प्लेयर:player प्लेयर्स:players ओपी:OP चैट:chat चैनल:channel

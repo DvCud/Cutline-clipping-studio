@@ -13,7 +13,8 @@ def regions(audio):
 @workflow.trace('speech_activity','model')
 
 
-def candidates(audio,weights=None):
+def candidates(audio,weights=None,seconds=36):
+    span=seconds*10
     n=len(audio)//1600
     if n<50: return []
     rms=np.sqrt(np.mean(audio[:n*1600].reshape(-1,1600)**2,axis=1))
@@ -27,10 +28,10 @@ def candidates(audio,weights=None):
         if not len(idx): return min(n,center)
         return int(idx[np.argmin(db[idx]+speech[idx]*16+.35*abs(idx-center))])
     choices=[]
-    for pos in range(0,max(1,n-320),20):
+    for pos in range(0,max(1,n-span+40),20):
         a=cut(pos,0,n)
-        b=n if pos+360>=n else cut(pos+360,a+280,n)
-        if b-a<min(n,240): continue
+        b=n if pos+span>=n else cut(pos+span,a+span-80,n)
+        if b-a<min(n,span-120): continue
         v=speech[a:b]
         e=db[a:b]
         coverage=v.mean()

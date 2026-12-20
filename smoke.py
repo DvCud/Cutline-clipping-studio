@@ -15,7 +15,7 @@ with tempfile.TemporaryDirectory(dir=app.ROOT) as d, contextlib.chdir(d):
     key=next(iter(watches.rows))
     # The synthetic sine wave has no words. Supply timed speech for the live gate.
     words=[(i,i+.6,t) for i,t in enumerate('Testing automatic live stream caption rendering today'.split())]
-    with patch.object(app,'model',object()),patch.object(app,'speech',return_value=words),patch.object(app,'watches',watches),patch.object(yt_dlp.YoutubeDL,'extract_info',return_value=info) as probe:
+    with patch.object(app.highlights,'regions',return_value=[(0,6.6)]),patch.object(app,'model',object()),patch.object(app,'speech',return_value=words),patch.object(app,'watches',watches),patch.object(yt_dlp.YoutubeDL,'extract_info',return_value=info) as probe:
         watches.check(key,watches.rows[key])
         job=next(iter(app.jobs.values()))
         for _ in range(600):

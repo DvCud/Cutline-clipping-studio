@@ -39,7 +39,7 @@ def download(url,job,folder):
                     paths.append(str(path))
                 original_captions(info,folder)
                 job.pop('downloadEta',None)
-                return {k:info.get(k) for k in ('title','duration','was_live','id','extractor','extractor_key','live_status','heatmap')} | {'paths':paths}
+                return {k:info.get(k) for k in ('channel_id','uploader_id','channel','title','duration','was_live','id','extractor','extractor_key','live_status','heatmap')} | {'paths':paths}
         except (yt_dlp.utils.DownloadError,ValueError) as exc:
             error=exc
             if job.get('stop'): raise InterruptedError('Stopped')

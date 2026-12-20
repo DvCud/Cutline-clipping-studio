@@ -252,7 +252,34 @@ def track_stream(cmd,height,duration,auto):
         key=camera_corner(np.stack(kept),sampled=True)
     return samples,key
 
-def plan(ffmpeg,path,a,b,lines,mode,wide):
+def small_camera(frames, previous=None):
+    """Confirm an isolated corner face even without a rectangular inset border."""
+    import numpy as np
+    if len(frames)<5:return None
+    h,w=frames.shape[1:3]
+    matches=[]
+    for key in sorted(MODES[3:],key=lambda k:k!=previous):
+        # Limit the search to the edge so nearby players in the main feed
+        # do not overwhelm the smaller streamer in a transparent overlay.
+        width,height=int(w*.215),int(h*.33)
+        x=w-width if key[1]=='r' else 0
+        y=h-height if key[0]=='b' else 0
+        tiles=frames[:,y:y+height,x:x+width]
+        centers=[]
+        for tile in tiles[::2]:
+            group=faces(tile)
+            if len(group)==1 and .16<group[0][2]<.75:
+                centers.append(group[0][:2])
+        if len(centers)<(3 if key==previous else 4):continue
+        if any(np.ptp(v)>.29 for v in zip(*centers)):continue
+        if np.mean(np.abs(np.diff(tiles.astype(np.int16),axis=0)))<.5:continue
+        cx,cy=map(median,zip(*centers))
+        if (cx if key[1]=='l' else 1-cx)>.78:continue
+        if (cy if key[0]=='t' else 1-cy)>.81:continue
+        matches.append((key,.215,.33))
+    return matches[0] if len(matches)==1 else None
+
+def plan(ffmpeg,path,a,b,lines,mode,wide,previous=None):
     if mode=='full': return wide,'Full frame',[]
     if mode in MODES[3:]: return corner(mode),'Facecam '+mode.upper(),[]
     import av,numpy as np
@@ -269,7 +296,7 @@ def plan(ffmpeg,path,a,b,lines,mode,wide):
              '-frames:v','9','-pix_fmt','rgb24','-f','rawvideo','-']
         raw=subprocess.run(cmd,capture_output=True,timeout=45,check=True).stdout
         preview=np.frombuffer(raw,dtype=np.uint8).reshape(-1,height,width,3)
-        match=inset(preview)
+        match=small_camera(preview,previous) or inset(preview)
         if match: return corner(*match),'Facecam '+match[0].upper(),[]
         match=side_panel(preview)
         if match: return corner(*match),'Facecam '+match[0],[]

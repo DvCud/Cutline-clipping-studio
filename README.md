@@ -23,6 +23,10 @@ Follow a creator, clip a live broadcast, or turn a two-hour podcast into a handf
 
 > **Want the strongest three moments from a replay?** Enter `3`. A count gives Cutline a reason to compare distant moments before exporting. On a live broadcast, the same number is a stopping point. Cutline can only judge what it has captured so far.
 
+## Teach Cutline your taste
+
+**Keep** a great opening, **Skip** a slow moment, or **★ Favorite** a clutch play. Cutline uses those ratings on future jobs for that creator. Open **Creator preferences** to set a target length, framing, speech language and highlight focus. Expand a score to see which caption cues contributed. Ratings stay on your PC and can be undone.
+
 ## Quick start
 
 Cutline runs on Windows and opens in your browser. The tested setup uses **Python 3.13** and **Node.js 22** on PATH. A compatible NVIDIA GPU is optional.
