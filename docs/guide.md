@@ -21,6 +21,14 @@ Smart is the default for new clips. Cutline samples the landscape video five tim
 
 Choose a layout beside a saved channel to apply it to upcoming clips. A preview appears during rendering for reframed clips. Camera choices can be wrong during laughter, rapid cuts, overlapping dialogue or phone calls. Existing exports retain their layout. Tracking runs locally and adds processing time. Run python setup_vision.py to restore the vision packages and model if needed. Cutline uses the full frame when tracking fails.
 
+## Multiple speakers and live reactions
+
+Run `python setup_dialogue.py` once for optional local dialogue analysis. It installs sherpa-onnx plus checksummed WeSpeaker and Parakeet model files (about 509 MB of model downloads). The normal Whisper path works without them. There is no account, subscription or audio upload for this processing.
+
+For continuous live sections Cutline clusters voices locally and estimates a softer secondary voice track with frequency masks. When English is detected, a second recognizer checks wording, names and missed replies. This works best with distinct voices and can still miss simultaneous speech. Source audio remains unchanged. Group numbers are temporary estimates within a section. Cutline does not identify people or store voice embeddings.
+
+Expand the score on a clip to see voice groups, expression peaks and transcript agreement where available. Confidence is capped by agreement when two usable transcripts exist. Fast exchanges and differing transcripts can trigger review. The camera analysis looks for changes in mouth shape, brows and head movement. A late strong reaction plus a clear verbal restart can shorten the lead-in. These cues do not establish a person's emotional state.
+
 ## Live caption confidence and reactions
 
 Expand a clip score to inspect estimated subtitle confidence. Cutline uses speech alignment, recognizer probabilities when available, repetitions, background interference and reading speed. The score is a review aid. A high value cannot guarantee correct spellings, translations or names.
@@ -74,3 +82,17 @@ New captioned clips retain a clean, silent vertical video beside the main MP4 fo
 The local SQLite file `work/cutline.sqlite3` contains active jobs, source URLs, export checkpoints, temporary recording candidates, creator terms and retention settings. Keep it private and preserve it when cleaning temporary files. Queued jobs resume on startup. Completed live pieces can be recovered if their files remain readable. Previously processed six-minute podcast sections can reuse cached rankings, though source tracks may need downloading again. Some replay paths can rescan. Offline time cannot be recovered from a live feed. Stopping a job deliberately cancels recovery. **Run again** starts a separate job after completion.
 
 There are two concurrent processing slots, serialized speech access, one encoder slot, a 1 GiB free-space check and a live backlog limit. Large recordings require more than the minimum. Use **Repair Cutline.cmd** with the app closed to reinstall runtime and tracking dependencies. This does not install optional GPU speech models.
+
+### Subtitles
+
+The switch below the link defaults to On and remembers your choice in this browser. New auto-clip channels inherit it. Each saved channel has a separate button for future clips. Off keeps internal speech analysis for highlights and exports clean video without caption files.
+
+For live broadcasts, install the local speaker model with `python setup_dialogue.py` and enable face detection. Once multiple speakers are detected, Cutline scans the facecam at 6 fps and checks potential speech at 12 fps, compares mouth movement with timed speech and keeps words matching the strongest visible speaker. The dashboard shows **No verified lip sync** if the evidence is insufficient. Audio stays intact. Mixed-audio English translation is skipped for filtered clips. Ordinary recordings, replays and undetected speaker changes use normal captions. Tiny faces, delays, simultaneous voices and reactions can cause omissions or false matches.
+
+Small facecams are cropped before resizing. For slight openings, both inner and outer lips must move together. Words crossing speaker boundaries or closely competing voice matches are withheld. This can miss speech when teammates talk over the streamer.
+
+### Streamer voice
+
+Open **Streamer voice** on a clip with a known channel. Play it, mark the start of 7–30 seconds of clear solo speech you have permission to use, then save. Use the same panel to replace or remove the channel profile. Cutline stores one normalized speaker vector under `.models/voices-v1/` using a hashed platform and creator key. No extra audio is saved. Removing the clip does not remove its voice profile.
+
+Future live sections with captions enabled reuse the speaker embeddings. Moderate matches require mouth movement. Two consecutive strong matches can cover a hidden mouth. Competing voices and speaker changes veto uncertain words. Profile matching applies to single-voice sections too. When nothing matches, video still exports with original audio and a review flag. Translation from the mixed audio is disabled in this mode. A profile can match the wrong person or miss speech, especially when the sample includes background voices. Remove it to return to ordinary multi-speaker filtering.

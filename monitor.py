@@ -86,6 +86,8 @@ class Watchlist:
             action=data.get('action')
             layout=data.get('layout','auto')
             if layout not in framing.MODES: raise ValueError
+            subtitles=data.get('subtitles',True)
+            if type(subtitles) is not bool:raise ValueError
             if action=='add':
                 platform,url=channel(data.get('url'))
                 limit=data.get('limit')
@@ -93,11 +95,13 @@ class Watchlist:
                     raise ValueError
                 if any(r['url']==url for r in self.rows.values()): raise FileExistsError
                 key=uuid.uuid4().hex
-                self.rows[key]=dict(platform=platform,url=url,limit=limit,enabled=True,count=0,layout=layout)
+                self.rows[key]=dict(platform=platform,url=url,limit=limit,enabled=True,count=0,layout=layout,subtitles=subtitles)
             else:
                 key=data['id']
-                if key not in self.rows or action not in ('pause','resume','remove','layout'): raise ValueError
-                if action=='layout':
+                if key not in self.rows or action not in ('pause','resume','remove','layout','subtitles'): raise ValueError
+                if action=='subtitles':
+                    self.rows[key]=dict(self.rows[key],subtitles=subtitles)
+                elif action=='layout':
                     self.rows[key]=dict(self.rows[key],layout=layout)
                 elif action=='remove':
                     del self.rows[key]
@@ -111,7 +115,9 @@ class Watchlist:
                 raise
             if action=='layout' and key in self.active:
                 self.active[key]['layout']=layout
-            if action not in ('add','layout'):
+            if action=='subtitles' and key in self.active:
+                self.active[key]['subtitles']=subtitles
+            if action not in ('add','layout','subtitles'):
                 self.due.pop(key,None)
                 if key in self.active and action!='resume':
                     self.active[key]['stop']=True
@@ -146,7 +152,7 @@ class Watchlist:
         if any(not j.get('done') and (j.get('source')==source or j['url']==row['url'])
                for j in self.jobs.copy().values()):
             return 'Already recording'
-        j=dict(url=row['url'],title=row['platform'],stage='Connecting to stream',live=True,layout=row.get('layout','auto'),
+        j=dict(url=row['url'],title=row['platform'],stage='Connecting to stream',live=True,subtitles=row.get('subtitles',True),layout=row.get('layout','auto'),
                limit=row['limit'],count=row['count'],watch=key,source=source,run_id=uuid.uuid4().hex)
         self.active[key]=self.jobs[j['run_id']]=j
         try:

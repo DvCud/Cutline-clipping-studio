@@ -95,6 +95,17 @@ dialog input[type=range]{accent-color:#28744f;padding:0}
 #preferences h2{overflow-wrap:anywhere}
 #preferences p{line-height:1.5}
 #orderBy{margin-bottom:12px}
+#clipOptions{display:flex;align-items:baseline;gap:0 22px;flex-wrap:wrap}
+#clipOptions .layoutChoice{flex:1 1 320px}
+#clipOptions .subChoice{display:flex;align-items:center;gap:8px;font-size:14px;letter-spacing:0;margin-top:14px;cursor:pointer}
+#subtitles{appearance:none;cursor:pointer;background:#899d95;border:0;border-radius:18px;width:38px;height:22px;margin:0;padding:3px}
+#subtitles:checked{background:#bafa70}
+#subtitles:before{content:"";display:block;width:16px;height:16px;border-radius:50%;background:#132c24}
+#subtitles:checked:before{transform:translateX(16px)}
+#subtitles:focus-visible{outline:2px solid white;outline-offset:3px}
+#subtitles+span{width:23px}
+#subtitles+span:after{content:"Off"}
+#subtitles:checked+span:after{content:"On"}
 </style>
 <main><header><b><i></i>Cutline</b><div><small id="status">Local studio</small> <button id="postizOpen">Connect Postiz</button></div></header>
 <div class="hero"><svg viewBox="0 0 500 300" aria-hidden="true"></svg>
@@ -103,7 +114,8 @@ dialog input[type=range]{accent-color:#28744f;padding:0}
 <p>Paste a video, podcast, stream replay or live broadcast. We’ll find the moments and cut them for you.</p>
 <form><input id="url" required type="url" placeholder="Paste a stream or video link" aria-label="Stream link"><label id="quantity">How many clips?<input id="limit" type="number" min="1" step="1" placeholder="As many as possible" style="width:172px"></label><button>Make clips →</button></form>
 <div id="err" role="alert"></div>
-<label class="layoutChoice">Layout <select id="layout"></select><small id="layoutHelp"></small></label>
+<div id="clipOptions"><label class="subChoice">Subtitles <input type="checkbox" role="switch" id="subtitles" checked><span aria-hidden="true"></span></label>
+<label class="layoutChoice">Layout <select id="layout"></select><small id="layoutHelp"></small></label></div>
 <div class="meta"><span>Hindi, Hinglish &amp; English captions</span><span>Vertical 9:16</span><span>MP4 export</span></div></div>
 <div id="monitor">
 <h2>Auto-clip channels</h2>
@@ -135,6 +147,19 @@ dialog input[type=range]{accent-color:#28744f;padding:0}
  <button id="bulkDelete" disabled>Move to Trash</button>
 </div>
 <div id="grid"></div><button hidden id="moreClips">Show more clips</button></main>
+<dialog id="voicePanel" aria-labelledby="voiceTitle">
+<h2 id="voiceTitle">Streamer voice</h2>
+<p>Choose 7–30 seconds with only the streamer speaking. Avoid background music and other voices.</p>
+<video id="voiceVideo" controls playsinline style="width:100%;max-height:30vh;background:#132c24"></video>
+<button id="voiceMark">Start at playhead</button>
+<label>Start in seconds <input id="voiceStart" type="number" min="0" step="0.1" value="0"></label>
+<label>Length in seconds <input id="voiceLength" type="number" min="7" max="30" step="0.1" value="15"></label>
+<p>Cutline stores a voice profile on this PC for future live captions on this channel. It stays until removed. Only enroll a voice you have permission to use.</p>
+<p role="status" id="voiceStatus"></p>
+<button id="voiceSave">Save profile</button>
+<button id="voiceRemove" hidden>Remove profile</button>
+<button onclick="this.closest('dialog').close()">Close</button>
+</dialog>
 <dialog id="preferences" aria-labelledby="prefTitle">
 <form id="prefForm">
 <small>CREATOR MEMORY · ON THIS PC</small>
@@ -212,6 +237,11 @@ function layoutOptions(el,value='auto'){
  for(const [id,label] of Object.entries({auto:'Smart',speaker:'Follow speaker',full:'Full frame',tl:'Facecam · top left',tr:'Facecam · top right',bl:'Facecam · bottom left',br:'Facecam · bottom right'}))el.add(new Option(label,id))
  el.value=value
 }
+const subtitleToggle=$('#subtitles')
+try{subtitleToggle.checked=localStorage.getItem('cutline.subtitles')!=='off'}catch{}
+subtitleToggle.onchange=()=>{
+ try{localStorage.setItem('cutline.subtitles',subtitleToggle.checked?'on':'off')}catch{}
+}
 layoutOptions($('#layout'))
 layoutOptions($('#watchLayout'))
 function explainLayout(){
@@ -222,7 +252,7 @@ explainLayout()
 $('form').onsubmit=async e=>{
  e.preventDefault()
  const limit=$('#limit').value
- const r=await post('start',JSON.stringify({url:$('#url').value,limit:limit?Number(limit):null,layout:$('#layout').value}))
+ const r=await post('start',JSON.stringify({url:$('#url').value,limit:limit?Number(limit):null,subtitles:$('#subtitles').checked,layout:$('#layout').value}))
  $('#err').textContent=r.ok?'':r.status===409?'Already queued or recording.':r.status===507?'Free at least 1 GiB before clipping.':r.status===429?'Queue full. Wait for an export.':'Enter an HTTPS YouTube, Twitch or Kick link and a positive whole number, or leave the count blank.'
  if(r.ok)e.target.reset()
  refresh()
@@ -357,7 +387,7 @@ function showJob(id,j,now){
   const rerun=document.createElement('button')
   rerun.textContent='Run again'
   rerun.onclick=async()=>{
-   const res=await post('start',JSON.stringify({url:j.url,layout:j.layout,limit:j.limit}))
+   const res=await post('start',JSON.stringify({url:j.url,layout:j.layout,limit:j.limit,subtitles:j.subtitles}))
    if(!res.ok)notice(res.status===409?'Already queued':'Could not start another run')
    refresh()
   }
@@ -382,7 +412,7 @@ async function changeWatch(data){
 }
 $('#watch').onsubmit=async e=>{
  e.preventDefault()
- if(await changeWatch({action:'add',url:$('#channel').value,limit:Number($('#watchLimit').value)||null,layout:$('#watchLayout').value}))e.target.reset()
+ if(await changeWatch({action:'add',url:$('#channel').value,limit:Number($('#watchLimit').value)||null,layout:$('#watchLayout').value,subtitles:$('#subtitles').checked}))e.target.reset()
 }
 let previousChannels=''
 function showChannels(rows){
@@ -401,7 +431,11 @@ function showChannels(rows){
   layoutOptions(layout,c.layout||'auto')
   layout.setAttribute('aria-label','Layout for '+c.url)
   layout.onchange=async()=>{if(!await changeWatch({action:'layout',id:c.id,layout:layout.value}))layout.value=c.layout||'auto'}
-  el.append(layout)
+  const subs=document.createElement('button')
+  subs.textContent=c.subtitles===false?'Subtitles off':'Subtitles on'
+  subs.setAttribute('aria-pressed',String(c.subtitles!==false))
+  subs.onclick=()=>changeWatch({action:'subtitles',id:c.id,subtitles:c.subtitles===false})
+  el.append(layout,subs)
   for(const action of [c.enabled?'Pause':'Resume','Remove']){
    const button=document.createElement('button')
    button.textContent=action
@@ -734,6 +768,40 @@ function setupRating(card,file){
 }
 const panel=$('#captionPanel')
 $('#closeCC').onclick=()=>panel.close()
+function voicePanel(file,duration){
+ const panel=$('#voicePanel'), player=$('#voiceVideo'), status=$('#voiceStatus')
+ const save=$('#voiceSave'), remove=$('#voiceRemove')
+ player.src='/'+file
+ panel.onclose=()=>{player.pause();player.removeAttribute('src');player.load()}
+ $('#voiceMark').onclick=()=>{$('#voiceStart').value=player.currentTime.toFixed(1)}
+ $('#voiceStart').value=0
+ $('#voiceLength').value=Math.min(15,duration||15)
+ remove.hidden=true
+ panel.showModal()
+ async function update(action){
+  const start=Number($('#voiceStart').value),seconds=Number($('#voiceLength').value)
+  if(action==='save'&&(!(start>=0)||!(seconds>=7&&seconds<=30)||start+seconds>duration+.1)){
+   status.textContent='Choose 7–30 seconds within the clip.'
+   return
+  }
+  save.disabled=remove.disabled=true
+  status.textContent=action==='save'?'Checking speech on this PC…':'Checking profile…'
+  try{
+   const reply=await post('voice',JSON.stringify({file,action,start,seconds}))
+   if(!reply.ok)throw Error(reply.status===400?'Choose a longer, clearer sample with one speaker.':'Profile unavailable. Check the speaker model and try again.')
+   const data=await reply.json()
+   if(panel.dataset.file!==file)return
+   remove.hidden=!data.saved
+   save.textContent=data.saved?'Replace profile':'Save profile'
+   status.textContent=data.saved?'Voice matching is on for this channel.':'No saved voice. Multi-speaker clips use lip sync alone.'
+  }catch(e){status.textContent=e.message}
+  finally{save.disabled=remove.disabled=false}
+ }
+ panel.dataset.file=file
+ save.onclick=()=>update('save')
+ remove.onclick=()=>update('remove')
+ update('status')
+}
 async function editWords(file){
  const r=await post('captions',JSON.stringify({file}))
  if(!r.ok)return notice('Caption data unavailable or clip busy.')
@@ -892,6 +960,12 @@ async function refresh(){
    correct.textContent='Captions & glossary'
    correct.onclick=()=>editWords(f)
    a.append(correct)
+   if(m.profileKey){
+    const voice=document.createElement('button')
+    voice.textContent='Streamer voice'
+    voice.onclick=()=>voicePanel(f,m.duration)
+    a.append(voice)
+   }
    const remove=document.createElement('button')
    remove.className='deleteClip'
    remove.textContent='Delete clip'
@@ -906,12 +980,16 @@ async function refresh(){
   if(m.captionConfidence){
    const c=m.captionConfidence
    a.querySelector('.grade summary').textContent+=' · Captions '+c.score+'/100'
-   a.querySelector('.grade div').textContent+=' Caption confidence estimates speech alignment and repetition. '+c.reasons.join(' · ')+(m.reactionBonus?' · Facecam motion contributed to ranking.':'')
+   const voices=new Set((m.speakerTurns||[]).map(t=>t[2])).size
+   if(voices>1)a.querySelector('.grade div').textContent+=' Estimated voice groups · '+voices+'.'
+   if(m.reactionPeaks)a.querySelector('.grade div').textContent+=' Visible reaction peaks · '+m.reactionPeaks+'.'
+   if(c.agreement)a.querySelector('.grade div').textContent+=' Transcript agreement · '+c.agreement+'%.'
+   a.querySelector('.grade div').textContent+=' Caption confidence is an estimate. '+c.reasons.join(' · ')+(m.reactionBonus?' · Facecam motion contributed to ranking.':'')
   }
   a.querySelectorAll('.ratings button').forEach(b=>b.setAttribute('aria-pressed',m.feedback===b.value))
   a.querySelector('strong').textContent=(m.edited?'Edited · ':'')+title
   a.querySelector('small').textContent=(m.start==null?'Offset unknown':(m.kind==='Live'?'From capture start · ':'')+clock(m.start)+' – '+clock(m.sourceEnd??(m.start+m.duration)))+' · '+(m.duration||'?')+'s'
-  a.querySelector('p').textContent=(m.review?'Review · '+m.checks.join(' · ')+' · ':'')+exportTime(f)+' · '+(m.layout?m.layout+' · ':'')+(m.captionGap>=5?'Caption gap '+m.captionGap+'s · ':'')+(m.excerpt||'')
+  a.querySelector('p').textContent=(m.review?'Review · '+m.checks.join(' · ')+' · ':'')+exportTime(f)+' · ' +({off:'Subtitles off / ',streamer:'Streamer captions / ',unverified:m.voiceProfileUsed?'No verified streamer voice / ':'No verified lip sync / '}[m.subtitleMode]||'')+(m.layout?m.layout+' · ':'')+(m.captionGap>=5?'Caption gap '+m.captionGap+'s · ':'')+(m.excerpt||'')
  }
  sel.hidden=!entries.length
  sel.value=seen.has(old)?old:''

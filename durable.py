@@ -24,7 +24,7 @@ def identity(url):
     return host+'/'+path.removesuffix('/live').lower()
 
 def key(j):
-    return (identity(j['url']),j.get('layout','auto'),j.get('limit'))
+    return (identity(j['url']),j.get('layout','auto'),j.get('limit'),j.get('subtitles',True))
 
 class Queue:
     def __init__(self,path):
@@ -44,7 +44,7 @@ class Queue:
 
     def save(self,j):
         if not j.get('run_id'):return
-        data={k:j[k] for k in ('run_id','url','title','layout','limit','source','count','watch','kind','creator','baseCount','live','renderSeconds','liveOffset','nextPiece','started','stop','broadcast','lastCut','signatures','rerun') if k in j}
+        data={k:j[k] for k in ('run_id','url','title','layout','limit','subtitles','multiVoice','source','count','watch','kind','creator','baseCount','live','renderSeconds','liveOffset','nextPiece','started','stop','broadcast','lastCut','signatures','rerun') if k in j}
         with self.connect() as c:c.execute('insert or replace into jobs values(?,?)',(j['run_id'],json.dumps(data)))
 
     def recover(self):

@@ -101,28 +101,29 @@ def assess(lines,a,b,regions,spans,confidence=()):
     return dict(score=score,reasons=issues,reject=bool(score<45 or noise>.5 or
                 (not regions and spans) or 'Repetitive captions' in issues))
 
-def reactions(ffmpeg,path,duration,previous=None):
+def reactions(ffmpeg,path,duration,previous=None,camera_box=None):
     """Sample only a verified camera tile. Motion is a ranking hint, never identity."""
     import subprocess,framing
     if duration<4:return []
     try:
         cmd=[ffmpeg,'-v','error','-i',str(path),'-an','-t',str(duration),
-             '-vf','fps=1,scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2',
+             '-vf','fps=3,scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2',
              '-pix_fmt','rgb24','-f','rawvideo','-']
         raw=subprocess.run(cmd,capture_output=True,check=True,timeout=18).stdout
         frames=np.frombuffer(raw,dtype=np.uint8).reshape(-1,360,640,3)
         if len(frames)<5:return []
         sample=frames[np.linspace(0,len(frames)-1,min(len(frames),9),dtype=int)]
-        tile=framing.small_camera(sample,previous) or framing.inset(sample)
+        tile=framing.small_camera(sample,previous) or framing.inset(sample) or framing.side_panel(sample)
         if not tile:return []
         key,w,h=tile[:3]
         width,height=round(w*640),round(h*360)
-        x=640-width if key[1]=='r' else 0
-        y=360-height if key[0]=='b' else 0
+        x=640-width if key in ('tr','br','right') else 0
+        y=round(tile[3]*360) if len(tile)>3 else (360-height if key[0]=='b' else 0)
+        if camera_box is not None:camera_box.extend((x,y,width,height))
         observations=[]
         for i,frame in enumerate(frames):
-            found=framing.faces(frame[y:y+height,x:x+width])
-            if len(found)==1:observations.append((i+.5,*found[0]))
+            found=framing.faces(frame[y:y+height,x:x+width],expression=True)
+            if len(found)==1:observations.append(((i+.5)/3,*found[0]))
         return reaction_scores(observations)
     except (OSError,RuntimeError,ValueError,ImportError,subprocess.SubprocessError):
         return []
@@ -132,14 +133,25 @@ def reaction_scores(observations):
     if len(observations)<4:return []
     resting=float(np.median([o[4] for o in observations]))
     result=[]
+    expression=len(observations[0])>=7
+    if expression:
+        brow,stretch=np.median(np.asarray(observations)[:,5:7],axis=0)
     for left,right in zip(observations,observations[1:]):
-        t,x,y,w,mouth=right
+        t,x,y,w,mouth=right[:5]
         if t-left[0]>1.5 or min(w,left[3])<.1:continue
         movement=((x-left[1])**2+(y-left[2])**2)**.5/w
         # Suppress tracking jumps and ordinary mouth movement.
         if movement>.65:continue
         value=min(1.,max(0.,mouth-resting-.03)*8+max(0.,movement-.1)*1.8)
-        if value>.15:result.append((t,round(float(value),3)))
+        if expression:
+            lift=max(0,right[5]-brow-.018)
+            smile=max(0,right[6]-stretch-.04)
+            value=min(1.,value+lift*7+smile*4)
+        if value>.19:
+            event=(round(t,3),round(float(value),3))
+            if result and event[0]-result[-1][0]<1.25:
+                if event[1]>result[-1][1]:result[-1]=event
+            else:result.append(event)
     return result
 
 

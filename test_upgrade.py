@@ -38,6 +38,21 @@ class Upgrade(unittest.TestCase):
    library.move_clip(self.out,clip.name)
    library.purge_clip(self.out,clip.name)
    self.assertFalse(list(self.out.rglob('*.master.mp4')))
+ def test_subtitles_off(self):
+  with contextlib.chdir(self.home),patch.object(app,'english_track') as translate:
+   p=self.home/'test.mp4'
+   app.ff('-f','lavfi','-i','testsrc2=size=320x180:rate=12','-f','lavfi','-i','sine=frequency=550','-t','3','-c:v','libx264','-c:a','aac',p)
+   j=dict(url='https://kick.com/test',source='abcdef',title='Demo',layout='full',run_id='abcdef20',live=True,count=0,renderSeconds=10,creator='tester',subtitles=False,hindiSpans=[(0,3)])
+   durable.save(j)
+   self.assertFalse(durable.db.recover()[0]['subtitles'])
+   self.assertNotEqual(durable.key(j),durable.key(dict(j,subtitles=True)))
+   app.publish([(1,0,p,0,2,[(0,.6,'hello'),(.7,1,'world')])],j)
+   translate.assert_not_called()
+   clip=next(self.out.rglob('*.mp4'))
+   self.assertEqual(library.read_meta(clip)['subtitleMode'],'off')
+   for suffix in ('.srt','.words.json','.en.vtt','.master.mp4'):
+    self.assertFalse(clip.with_suffix(suffix).exists())
+
  def test_durable(self):
   j=dict(run_id='a123',url='https://youtu.be/AbC',count=0,limit=2)
   durable.save(j)

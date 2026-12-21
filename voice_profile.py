@@ -1,0 +1,103 @@
+"""Local, explicitly enrolled streamer voices. No audio or names in profiles."""
+from pathlib import Path
+import hashlib
+import os
+import tempfile
+
+import numpy as np
+import dialogue
+
+ROOT=dialogue.ROOT/'voices-v1'
+
+
+def location(key):
+    if not isinstance(key,str) or not key.strip():raise ValueError('Missing channel')
+    return ROOT/(hashlib.sha256(key.encode()).hexdigest()+'.npy')
+
+
+def read(key):
+    if not key:return None
+    try:
+        v=np.load(location(key),allow_pickle=False)
+        if v.shape==(256,) and np.isfinite(v).all() and .99<np.linalg.norm(v)<1.01:
+            return v
+        raise ValueError('Invalid profile')
+    except FileNotFoundError:return None
+
+
+def centroid(vectors):
+    if len(vectors)<7:raise ValueError('Too little clear speech')
+    vectors=np.stack(vectors)
+    center=dialogue.unit(vectors.sum(0))
+    good=vectors@center>=.36
+    if good.sum()<max(6,.75*len(vectors)):raise ValueError('Inconsistent voice')
+    selected=vectors[good]
+    # Test agreement between independent parts of the sample.
+    mid=len(selected)//2
+    if dialogue.unit(selected[:mid].sum(0))@dialogue.unit(selected[mid:].sum(0))<.32:
+        raise ValueError('Inconsistent voice')
+    return dialogue.unit(selected.sum(0)).astype('float32')
+
+
+def combine(recordings):
+    """Give each separately recorded voice equal influence after outlier checks."""
+    if len(recordings)<2:raise ValueError('Use at least two recordings')
+    centers=np.stack([centroid(windows) for windows in recordings])
+    if not np.isfinite(centers).all() or np.min(centers@centers.T)<.4:
+        raise ValueError('Recordings disagree')
+    return dialogue.unit(centers.sum(0)).astype('float32')
+
+
+def save(key,vector):
+    if vector.shape!=(256,) or not .99<np.linalg.norm(vector)<1.01:
+        raise ValueError('Invalid voice profile')
+    target=location(key)
+    ROOT.mkdir(parents=True,exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=ROOT,delete=False) as tmp:
+        name=Path(tmp.name)
+    try:
+        with name.open('wb') as f:np.save(f,vector,allow_pickle=False)
+        os.replace(name,target)
+    finally:name.unlink(missing_ok=True)
+
+
+def manage(path,key,data,ff,regions):
+    target=location(key)
+    action=data['action']
+    if action=='remove':
+        target.unlink(missing_ok=True)
+    elif action=='save':
+        start=float(data.get('start',0))
+        duration=float(data.get('seconds',15))
+        if not 0<=start<=3600 or not 7<=duration<=30:raise ValueError
+        audio=np.frombuffer(ff('-ss',str(start),'-i',path,'-t',str(duration),
+            '-vn','-ac','1','-ar','16000','-f','f32le','-'),'<f4')
+        if len(audio)<7*16000:raise ValueError
+        spans=regions(audio)
+        with dialogue.lock:
+            dialogue.load()
+            if dialogue._embed is None:raise RuntimeError('Speaker model unavailable')
+            vector=centroid([v for _,v in dialogue.windows(audio,spans)])
+        save(key,vector)
+    elif action!='status':raise ValueError
+    return dict(saved=target.is_file())
+
+
+def filter_words(words,scores,turns,uncertain,active):
+    """Strong consecutive matches can bridge a hidden mouth, never a voice clash."""
+    result=[]
+    for word in words:
+        a,b,_=word
+        if any(x<b and y>a for x,y in uncertain):continue
+        if len({k for x,y,k in turns if x<b and y>a})>1:continue
+        mid=(a+b)/2
+        nearby=[(abs(t-mid),s) for t,s in scores if abs(t-mid)<=.82]
+        if not nearby:continue
+        nearby.sort()
+        distance,best=nearby[0]
+        if distance>.48 or best<.32:continue
+        if any(d<.45 and s<.22 for d,s in nearby):continue
+        visible=any(a-.08<=t<=b+.08 for t in active)
+        sustained=best>=.53 and len(nearby)>1 and nearby[1][1]>=.48
+        if visible or sustained:result.append(word)
+    return result

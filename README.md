@@ -7,7 +7,7 @@
 **A local video studio for YouTube, Kick and Twitch.**<br>
 Follow a creator, clip a live broadcast, or turn a two-hour podcast into a handful of vertical highlights.
 
-[Quick start](#quick-start) · [How it works](#how-it-works) · [Live results](#live-results) · [Field guide](docs/guide.md)
+[Quick start](#quick-start) · [Streamer voice](#streamer-voice) · [How it works](#how-it-works) · [Live results](#live-results) · [Field guide](docs/guide.md)
 
 </div>
 
@@ -45,11 +45,38 @@ cd Cutline-clipping-studio
 
 No Postiz account or paid AI API key is required to clip locally. Use media you have permission to process.
 
+## Streamer voice
+
+**Keep the whole conversation in the audio. Choose whose words appear on screen.**
+
+| What you want | What to do |
+|---|---|
+| A clean video | Switch **Subtitles** off beside the link. Cutline still uses speech to find highlights and skips caption files and burned-in text. |
+| Captions for a podcast or replay | Leave **Subtitles** on. The browser remembers your choice. Saved auto-clip channels also have individual switches. |
+| Fewer teammate captions during a livestream | Install the optional models below. When Cutline detects multiple voices, it compares speech timing with the facecam, checking small mouth movements at up to 12 frames per second. |
+| Recognition when the streamer looks away | Save a local voice profile. Strong consecutive voice matches can cover a hidden mouth. Weaker matches need visible lip movement. |
+
+### Set up voice matching
+
+1. After the first launch, close Cutline and run the optional model installer from the project folder with Python 3.13.
+
+   ```powershell
+   python setup_dialogue.py
+   ```
+
+2. Restart Cutline. Open **Streamer voice** on a saved clip with a known channel. Choose **7–30 seconds** of clean solo speech you have permission to use. **Start at playhead** marks the beginning.
+3. Select **Save profile**. Cutline applies it to future live captions for that channel, even when it detects only one speaker. Use the same panel to replace or remove it.
+
+> [!NOTE]
+> Voice matching is experimental. A quiet streamer watching a show may produce a clip with no subtitles. Fast exchanges, overlapping speech and a tiny facecam can also hide genuine words. Check clips marked for review. The original audio stays intact.
+
+The profile is a local speaker vector in `.models/voices-v1/`. Cutline saves no extra enrollment audio. Deleting the source clip leaves the profile in place. Use **Remove profile** to delete it. [Read the voice settings guide](docs/guide.md#streamer-voice).
+
 ## How it works
 
 ### 01 · Find the moment
 
-A loud microphone alone makes a poor highlight reel. Cutline also looks for speech, pauses, topic changes and scene transitions. Where available, YouTube chat bursts and replay heatmaps add audience signals. For limited recording jobs, the ranking discourages nearby moments and repeated topics.
+For live clips, Cutline can include the setup before a visible facecam reaction and use the reaction to help rank the moment. Cutline also looks for speech, pauses, topic changes and scene transitions. Where available, YouTube chat bursts and replay heatmaps add audience signals. For limited recording jobs, the ranking discourages nearby moments and repeated topics.
 
 ### 02 · Keep the action in frame
 
@@ -64,7 +91,7 @@ A loud microphone alone makes a poor highlight reel. Cutline also looks for spee
 > **Spoken Hindi + English**　अगर मैं आया तो 930
 > **On screen**　Agar main aaya to 930
 
-Cutline writes Hindi in Latin letters alongside English, checks for repeated phrases and timing problems, and includes gaming vocabulary for mixed-language conversations. Captioned clips get an SRT file. When Hindi is detected and translation succeeds, a separate English WebVTT track is available from the player’s **CC** menu.
+Cutline writes Hindi in Latin letters alongside English, checks for repeated phrases and timing problems, and includes gaming vocabulary for mixed-language conversations. Captioned clips get an SRT file. With the optional dialogue models, Cutline also cross-checks English speech against a second transcription and flags disagreements. When Hindi is detected and translation succeeds, a separate English WebVTT track is available from the player’s **CC** menu. Streamer-filtered clips skip this translation because it would include the other voices again.
 
 ### 04 · Finish in the dashboard
 
@@ -143,6 +170,7 @@ After the launcher has installed dependencies, run the checks from the repositor
 ```powershell
 python -m unittest discover
 node tests/bulk_controls.cjs
+node tests/creator_controls.cjs
 python smoke.py
 ```
 
@@ -151,6 +179,7 @@ python smoke.py
 | Dashboard and local server | [index.html](index.html) · [app.py](app.py) |
 | Capture and monitoring | [monitor.py](monitor.py) · [recording.py](recording.py) · [kick_replay.py](kick_replay.py) |
 | Ranking and framing | [highlights.py](highlights.py) · [signals.py](signals.py) · [framing.py](framing.py) |
+| Voice matching and lip sync | [voice_profile.py](voice_profile.py) · [dialogue.py](dialogue.py) · [lipsync.py](lipsync.py) |
 | Speech and captions | [speech_engine.py](speech_engine.py) · [hinglish.py](hinglish.py) · [gaming_speech.py](gaming_speech.py) |
 | Library, edits and drafts | [library.py](library.py) · [studio.py](studio.py) · [postiz_link.py](postiz_link.py) |
 
@@ -160,6 +189,6 @@ python smoke.py
 
 ### Built with
 
-[yt-dlp](https://github.com/yt-dlp/yt-dlp) for media access · [FFmpeg](https://ffmpeg.org/) for processing · [faster-whisper](https://github.com/SYSTRAN/faster-whisper) for speech · [MediaPipe](https://github.com/google-ai-edge/mediapipe) for face landmarks · [Postiz](https://github.com/gitroomhq/postiz-app) for optional social drafts.
+[yt-dlp](https://github.com/yt-dlp/yt-dlp) for media access · [FFmpeg](https://ffmpeg.org/) for processing · [faster-whisper](https://github.com/SYSTRAN/faster-whisper) for speech · [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) for optional speaker recognition and English dialogue checks · [MediaPipe](https://github.com/google-ai-edge/mediapipe) for face landmarks · [Postiz](https://github.com/gitroomhq/postiz-app) for optional social drafts.
 
 The topic boundary algorithm in [topics.py](topics.py) adapts [ClipsAI](https://github.com/ClipsAI/clipsai). Its [MIT license and attribution](ClipsAI-LICENSE.txt) are included.

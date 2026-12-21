@@ -21,6 +21,17 @@ class WatchTests(unittest.TestCase):
         with patch('monitor.probe',return_value=info):
             self.w.check(self.key,self.w.rows[self.key])
 
+    def test_subtitle_choice(self):
+        with self.assertRaises(ValueError):
+            self.w.edit(dict(action='subtitles',id=self.key,subtitles='false'))
+        self.w.edit(dict(action='subtitles',id=self.key,subtitles=False))
+        self.w=monitor.Watchlist(self.path,{},self.launch)
+        self.check()
+        self.assertFalse(self.w.active[self.key]['subtitles'])
+        self.w.edit(dict(action='subtitles',id=self.key,subtitles=True))
+        self.assertTrue(self.w.active[self.key]['subtitles'])
+        self.assertFalse(self.w.active[self.key].get('stop'))
+
     def test_channels(self):
         self.assertEqual(monitor.channel('youtube.com/@Test/live')[1],'https://www.youtube.com/@test/live')
         self.assertEqual(monitor.channel('www.twitch.tv/Test/')[1],'https://www.twitch.tv/test')

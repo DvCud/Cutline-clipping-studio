@@ -11,7 +11,7 @@ _lock=threading.Lock()
 _detector=None
 FPS=5
 
-def faces(frame):
+def faces(frame,expression=False,lip_detail=False):
     import numpy as np
     global _detector
     with _lock:
@@ -33,7 +33,22 @@ def faces(frame):
         width=abs(f[454].x-f[234].x)
         height=abs(f[152].y-f[10].y)
         opening=abs(f[13].y-f[14].y)/max(height,.001)
-        if .01<x<.99 and .01<y<.99: found.append((x,y,width,opening))
+        if .01<x<.99 and .01<y<.99:
+            item=(x,y,width,opening)
+            if lip_detail:
+                # Measure three lip gaps along the face axis to tolerate head roll.
+                dx=(f[152].x-f[10].x)*frame.shape[1]
+                dy=(f[152].y-f[10].y)*frame.shape[0]
+                def gap(i,j):
+                    return abs((f[i].x-f[j].x)*frame.shape[1]*dx+
+                               (f[i].y-f[j].y)*frame.shape[0]*dy)/max(dx*dx+dy*dy,1)
+                inner=median([gap(82,87),gap(13,14),gap(312,317)])
+                item=(x,y,width,inner,gap(0,17))
+            if expression:
+                brow=((f[159].y-f[105].y)+(f[386].y-f[334].y))/(2*max(height,.001))
+                stretch=abs(f[291].x-f[61].x)/max(width,.001)
+                item+=(brow,stretch)
+            found.append(item)
     return found
 
 def locate(frame):
