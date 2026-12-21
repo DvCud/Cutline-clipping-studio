@@ -94,7 +94,8 @@ def quiet_cuts(lines,regions,start,end):
     cuts=[]
     for (_,left),(right,_) in zip(regions,regions[1:]):
         if not start<left<right<end or right-left<2.8:continue
-        if any(left+.25<a and b<right-.25 for a,b,_ in lines):continue
+        # A word straddling either boundary is still speech.
+        if any(a<right-.28 and b>left+.28 for a,b,_ in lines):continue
         cuts.append((left+.28,right-.28))
     return cuts
 

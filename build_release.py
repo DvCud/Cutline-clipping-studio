@@ -5,7 +5,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parent
 MODULES = """app bilingual captions check_runtime clip connect coverage_check dialogue durable
-export_check framing gaming_speech highlights hinglish install_runtime kick_replay library lipsync
+export_check framing gaming_speech highlights hinglish install_runtime kick_replay library lipsync live_review
 moment_quality monitor performance personalization postiz_link quality_gate recording setup_bilingual
 setup_dialogue setup_vision signals smoke speech_engine speech_review studio topics voice_profile workflow"""
 FILES = [m+'.py' for m in MODULES.split()] + [

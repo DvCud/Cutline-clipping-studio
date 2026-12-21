@@ -14,7 +14,7 @@ import numpy as np
 import imageio_ffmpeg, requests
 from topics import boundaries
 import export_check, performance, durable, coverage_check, postiz_link, studio, signals, library, recording, captions, speech_engine, framing, base64
-import moment_quality, voice_profile, dialogue, quality_gate, personalization, kick_replay, workflow, highlights, monitor
+import live_review, moment_quality, voice_profile, dialogue, quality_gate, personalization, kick_replay, workflow, highlights, monitor
 from functools import wraps
 from concurrent.futures import ThreadPoolExecutor
 from hinglish import romanize
@@ -58,6 +58,7 @@ def prepare_models(hinglish=False):
         options={'hinglish':True} if requested else {}
         if free is not None and free<1400:options['cpu']=True
         model=speech_engine.load_model(**options)
+        performance.model_changed()
         if requested and getattr(model,'cutline_hinglish',False) is not True:
             model.prime_fallback=True
     if translator is None and (getattr(model,'cutline_turbo',False) is True or
@@ -77,6 +78,7 @@ def release_models():
             bilingual.separator.cache_clear()
         framing.shutdown()
     gc.collect()
+    performance.model_changed()
     return True
 
 last_job_end=time.monotonic()
@@ -116,12 +118,27 @@ def speech(audio,job):
         if getattr(model,'cutline_hinglish',False) is not True:
             job['note']='Hinglish Prime unavailable. Using standard Hindi.'
     job['stage']='Listening for Hindi, Hinglish and English'
+    regions=job.get('_vad')
+    isolated=False
     try:
-        words=speech_engine.decode(model,audio,translator,title=job.get('title',''),hint=hint,confidence=job.get('_confidence'),languages=job.get('_languages'))
+        if (regions and (job.get('_trimmedLead') or live_review.sparse(regions,len(audio)/16000)) and hint!='en'
+                and getattr(model,'cutline_hinglish',False) is not True):
+            lang=hint
+            if lang=='auto':
+                lang,_,_=(translator or model).detect_language(audio=audio)
+                if lang in ('hi','ur'):hint='hi'
+                elif lang=='en':hint='en'
+            if hint=='hi':
+                words=live_review.decode(model,audio,regions,job['_confidence'])
+                job['_languages'].append('hi')
+                isolated=True
+        if not isolated:
+            words=speech_engine.decode(model,audio,translator,title=job.get('title',''),hint=hint,confidence=job.get('_confidence'),languages=job.get('_languages'))
     except RuntimeError:
         if model.model.device!='cuda': raise
         model=None
         model=speech_engine.load_model(cpu=True)
+        performance.model_changed()
         if job.get('prefs',{}).get('language')=='prime':
             model.prime_fallback=True
             job['note']='Hinglish Prime unavailable. Using standard Hindi on CPU.'
@@ -129,14 +146,14 @@ def speech(audio,job):
         words=speech_engine.decode(model,audio,translator,title=job.get('title',''),hint=hint,confidence=job.get('_confidence'),languages=job.get('_languages'))
     words=captions.channel_spelling(words,job.get('title',''))
     if len(audio)>=5*16000:
-        regions=highlights.regions(audio)
+        if regions is None:regions=highlights.regions(audio)
         lang='hi' if captions.contains_hindi(words) else ('en' if words else None)
         hindi=lang=='hi' or 'hi' in job.get('_languages',[])
         retries=[]
         if hindi and job.get('subtitles',True):
             import speech_review
             words=speech_review.rescue(model,audio,words,regions,job.get('_confidence',[]),retries)
-        if not retries:words=coverage_check.repair(model,audio,words,lang,regions)
+        if not retries and not isolated:words=coverage_check.repair(model,audio,words,lang,regions)
         if hindi:
             import speech_review
             words=speech_review.sentences(speech_review.polish(captions.clean(words),job.get('title','')))
@@ -269,7 +286,13 @@ def moments(audio, words, require_speech=False,weights=None,prefs=None,evidence=
             if lines and lines[0][2][:1].isupper():score+=.18
             if lines and lines[-1][2].lower().strip('.,!?') in ('the','and','or','but','to','a','with','ki','aur'):score-=.8
             gap=max((right[0]-left[1] for left,right in zip(lines,lines[1:])),default=0)
-            score-=min(.55,max(0,gap-4)*.12)
+            score-=min(.9,max(0,gap-3)*.15)
+            if evidence:
+                # Prefer an exchange with a payoff over a static wait or a lone shout.
+                burst=quality_gate.reaction_bonus(events,a,b)
+                if gap>=6 and burst<.2 and len(lines)<12:continue
+                if burst>=.45 and len(lines)>=8 and moment_quality.complete(lines[-1][2]):
+                    score+=.35
         if evidence:
             score+=quality_gate.reaction_bonus(events,a,b)+evidence_score['score']/200
         if lines:
@@ -413,7 +436,12 @@ def analyze(path,job):
     if live:
         regions=highlights.regions(audio)
         spans=quality_gate.classify(audio,regions)
+        focus=live_review.conversation(regions,len(audio)/16000)
         windows=quality_gate.windows(len(audio)/16000,regions,spans)
+        if focus and focus!=regions:
+            edge=max(0,focus[0][0]-.45)
+            windows=[(max(edge,a),b) for a,b in windows if b>edge]
+        job['foregroundVoice']=None
         workflow.event('audio_gate',music=sum(k=='music' for _,_,k in spans),
                        noise=sum(k=='noise' for _,_,k in spans),windows=len(windows))
         if not windows:
@@ -436,7 +464,9 @@ def analyze(path,job):
             evidence=(job['uncertainVoice'],reference,job['voiceMatches'])
             job['speakers']=[]
             job['agreement']=0
-            if job.get('prefs',{}).get('language') not in ('hi','prime') and len(windows)==1 and windows[0][0]==0 and windows[0][1]==len(audio)/16000:
+            # A second full English decode is wasteful on noisy, sparse windows.
+            sparse_window=live_review.sparse(regions,len(audio)/16000)
+            if not sparse_window and job.get('prefs',{}).get('language') not in ('hi','prime') and len(windows)==1 and windows[0][0]==0 and windows[0][1]==len(audio)/16000:
                 voices=executor.submit(dialogue.inspect_audio,audio,regions,recognized,*evidence)
             elif job.get('subtitles',True):
                 voices=executor.submit(dialogue.identify,audio,regions,*evidence)
@@ -459,7 +489,12 @@ def analyze(path,job):
                 for start,stop in windows:
                     job['_confidence']=[]
                     job['_languages']=[]
-                    group=speech(speech_audio[round(start*16000):round(stop*16000)],job)
+                    job['_trimmedLead']=focus!=regions
+                    job['_vad']=[(max(0,a-start),min(stop,b)-start) for a,b in regions if b>start and a<stop]
+                    try:group=speech(speech_audio[round(start*16000):round(stop*16000)],job)
+                    finally:
+                        job.pop('_vad',None)
+                        job.pop('_trimmedLead',None)
                     detected=job.pop('_languages')
                     recognized.extend(detected)
                     english=english or 'en' in detected
@@ -470,6 +505,8 @@ def analyze(path,job):
                     try:
                         turns,second,replies=voices.result()
                         job['speakers']=turns
+                        if reference is None and job.get('voiceMatches') is None:
+                            job['foregroundVoice']=live_review.foreground(audio,turns)
                         if english and not job['hindiSpans'] and second:
                             words,job['agreement']=dialogue.reconcile(words,second,replies,turns)
                         workflow.event('speaker_review',turns=len(turns),agreement=job['agreement'])
@@ -516,6 +553,9 @@ def analyze(path,job):
             b=quality_gate.speech_end(b,len(audio)/16000,regions,words)
             rating=quality_gate.assess(group,a,b,regions,spans,confidence)
             dialogue.confidence(rating,job['agreement'],job['speakers'],a,b)
+            if (rating['score']<55 and 'Low recognition confidence' in rating['reasons']
+                    and quality_gate.reaction_bonus(events,a,b)<.2):
+                rating['reject']=True
             if job.get('subtitles',True) and rating['reject']:
                 workflow.event('reject_caption',score=rating['score'])
                 continue
@@ -569,6 +609,10 @@ def publish(items,job):
                 with workflow.step('lip_sync','mixed'):
                     lines=lipsync.select(FF,path,a,b,source_words,job)
                 mode='streamer' if lines else 'unverified'
+                if (not lines and not job.get('cameraBox') and job.get('voiceMatches') is None
+                        and job.get('foregroundVoice') is not None):
+                    lines=live_review.select(source_words,job['speakers'],job['foregroundVoice'],job['uncertainVoice'])
+                    if lines:mode='foreground'
                 workflow.event('lip_sync_result',kept=len(lines),total=len(source_words))
         with library.lock: library.pending_exports.add(dest.name)
         try:
@@ -585,6 +629,8 @@ def publish(items,job):
                       duration=round(b-a),excerpt=' '.join(t for _,_,t in lines[:12]))
             meta['subtitleMode']=mode
             if enabled and job.get('voiceMatches') is not None:meta['voiceProfileUsed']=True
+            if mode=='foreground':
+                meta.update(review=True,checks=['Estimated foreground speaker. Check attribution.'])
             if mode!='all':rating=None
             if rating:meta['captionConfidence']=rating
             if job.get('live'):
@@ -596,6 +642,7 @@ def publish(items,job):
             if durable.active(job):
                 issues=job.get('qualityChecks',{}).get(str(a),coverage_check.report(lines,a,b,[]))
                 if mode!='all':issues=['No verified streamer voice' if meta.get('voiceProfileUsed') else 'No verified lip sync'] if mode=='unverified' else []
+                if mode=='foreground':issues=['Estimated foreground speaker. Check attribution.']
                 if rating and (rating['score']<70 or any(r in rating['reasons'] for r in ('Short speech sample','Rapid speaker changes','Transcripts differ'))):issues=issues+(rating['reasons'] or ['Check captions'])
                 if job.get('effectiveLayout',job.get('layout'))=='speaker' and job.get('framing')=='Full frame':issues.append('Check crop')
                 meta.update(run=job['run_id'],creator=job.get('creator',job['source']),checks=issues,
@@ -881,7 +928,7 @@ def analyze_piece(folder,piece,job):
     if previous.exists() and unused>=2:
         path,lead=durable.join_tail(folder,previous,piece,min(10,unused),ff,prefix=f'pass{i}-')
     duration,choices=analyze(path,job)
-    state={k:job[k] for k in ('qualityChecks','cameraBox','uncertainVoice','separatedVoice','voiceMatches','speakers','agreement','regions','hindiSpans','reactionEvents','captionRatings','gateReason','note') if k in job}
+    state={k:job[k] for k in ('qualityChecks','cameraBox','foregroundVoice','uncertainVoice','separatedVoice','voiceMatches','speakers','agreement','regions','hindiSpans','reactionEvents','captionRatings','gateReason','note') if k in job}
     return path,lead,duration,choices,state
 
 
@@ -924,7 +971,7 @@ def live_piece(folder,piece,job,ahead=None,closed=None):
     # Prefer one coherent thought over several adjacent fragments.
     batch=batch[:1]
     job['batchEnd']=job['count']+len(batch)
-    if ahead is not None and performance.parallel() and batch and (not job.get('limit') or job['count']+1<job['limit']):
+    if ahead is not None and batch and (not job.get('limit') or job['count']+1<job['limit']) and performance.allow_lookahead():
         expected=origin+batch[0][4]
         following=folder/f'{i+1:06}.mkv'
         snapshot=dict(job,liveOffset=job['scanned'],lastCut=expected)

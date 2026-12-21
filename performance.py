@@ -32,6 +32,20 @@ def free_vram():
         return _free
 
 
+def allow_lookahead():
+    # Keep space for the encoder and the next speech window on smaller GPUs.
+    if not parallel():
+        return False
+    free=free_vram()
+    return free is None or free>=768
+
+
+def model_changed():
+    global _next_probe
+    with _probe_lock:
+        _next_probe=0
+
+
 def nvenc(live):
     if time.monotonic() < retry_at:
         return False

@@ -6,6 +6,8 @@ import captions,workflow
 ROMAN={'isake':'iske','usake':'uske','sabake':'sabke','jisake':'jiske','kisake':'kiske',
        'vaise':'waise','vahaan':'wahan','yahaan':'yahan','likhate':'likhte',
        'karate':'karte','rahate':'rehte','bolate':'bolte','milate':'milte','lagata':'lagta',
+       'saamane':'saamne','pichhe':'peeche',
+       'karake':'karke','aajakal':'aajkal','usako':'usko','isako':'isko',
        'samajha':'samajh','bahuta':'bahut','aisaa':'aisa','kaisaa':'kaisa','apanaa':'apna'}
 GAME={'hedshot':'headshot','hedashot':'headshot','klach':'clutch','reelod':'reload',
       'reeloda':'reload','reecoil':'recoil','krosheyar':'crosshair','snayapar':'sniper',

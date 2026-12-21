@@ -1031,7 +1031,7 @@ async function refresh(){
   a.querySelectorAll('.ratings button').forEach(b=>b.setAttribute('aria-pressed',m.feedback===b.value))
   a.querySelector('strong').textContent=(m.edited?'Edited · ':'')+title
   a.querySelector('small').textContent=(m.start==null?'Offset unknown':(m.kind==='Live'?'From capture start · ':'')+clock(m.start)+' – '+clock(m.sourceEnd??(m.start+m.duration)))+' · '+(m.duration||'?')+'s'
-  a.querySelector('p').textContent=(m.review?'Review · '+m.checks.join(' · ')+' · ':'')+exportTime(f)+' · ' +({off:'Subtitles off / ',streamer:'Streamer captions / ',unverified:m.voiceProfileUsed?'No verified streamer voice / ':'No verified lip sync / '}[m.subtitleMode]||'')+(m.layout?m.layout+' · ':'')+(m.captionGap>=5?'Caption gap '+m.captionGap+'s · ':'')+(m.excerpt||'')
+  a.querySelector('p').textContent=(m.review?'Review · '+m.checks.join(' · ')+' · ':'')+exportTime(f)+' · ' +({off:'Subtitles off / ',streamer:'Streamer captions / ',foreground:'Estimated foreground voice / ',unverified:m.voiceProfileUsed?'No verified streamer voice / ':'No verified lip sync / '}[m.subtitleMode]||'')+(m.layout?m.layout+' · ':'')+(m.captionGap>=5?'Caption gap '+m.captionGap+'s · ':'')+(m.excerpt||'')
  }
  sel.hidden=!entries.length
  sel.value=seen.has(old)?old:''

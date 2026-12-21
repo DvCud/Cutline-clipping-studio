@@ -21,13 +21,40 @@
 
 **From link to edited copy.** Watch a clip land in the library, then see how to shorten it without changing the original. This recording uses the real dashboard with sample footage and simulated processing progress. The trim and export run in Cutline.
 
-## What's new in Phases 19–21
+## What's new in Phases 22–24
+
+| Phase | What changes in your clips |
+| --- | --- |
+| **22 &nbsp; Clearer dialogue** | For Hindi speech with long gaps, Cutline reduces steady background noise during transcription and retries uncertain passages. The exported audio stays intact. |
+| **23 &nbsp; Tighter highlights** | Cutline can skip a long wait before a conversation, favor reactions with complete endings and protect words that cross a proposed cut. |
+| **24 &nbsp; Faster processing** | Cutline reuses speech timings. In Auto mode, it checks available GPU memory before analyzing the next section during export. |
+
+[Explore live dialogue settings and limits](docs/guide.md#live-dialogue-in-noisy-streams)
+
+<details>
+<summary><strong>Benchmark &nbsp; | &nbsp; Two HODGamer clips with overlapping Hinglish dialogue</strong></summary>
+
+| Metric | Phases 19–21 | Phases 22–24 |
+| --- | ---: | ---: |
+| Clips with automatic subtitles | 1 of 2 | **2 of 2** |
+| Processing after capture | 89.83 s | **66.85 s** |
+| Word errors against 88 reference words | 92 | **49** |
+| Highlight scores out of 100 | 44 / 71 | 42 / 77 |
+
+Both runs used the same two recorded 42-second windows. Processing took **25.6% less time** in the second run. The cuts changed and the second clip was shorter. The approximate reference follows the main speaker in the earlier cuts. Extra words count as errors, so the error count can exceed the reference length. The second clip used estimated speaker attribution and needs review.
+
+</details>
+
+<details>
+<summary><strong>Earlier updates &nbsp; | &nbsp; Phases 19–21</strong></summary>
 
 | When this happens | What Cutline does |
 | --- | --- |
 | **19** &nbsp; A streamer switches between Hindi and English | [Auto language detection](docs/guide.md#speech-separation-and-mixed-languages) listens again near natural pauses in longer conversations. |
 | **20** &nbsp; The same play appears twice | The shortlist drops repeated passages and looks for a distinct moment to fill the slot. Expand **Highlight score** to see [share potential](docs/guide.md#share-potential) and the cues behind it. |
 | **21** &nbsp; A Windows dependency update fails | [Runtime recovery](docs/guide.md#windows-distribution-and-recovery) keeps the previous Python packages available while the replacement is tested. |
+
+</details>
 
 ## What are you clipping?
 
@@ -132,6 +159,8 @@ Cutline stores a speaker vector under `.models/voices-v1/` without saving extra 
 > [!NOTE]
 > Voice matching is experimental. Overlapping speech and small facecams can cause missed words or false matches. If Cutline cannot verify a speaker, the export may have no captions. Filtered clips skip the separate English translation because it would include other voices.
 
+**No facecam or saved profile?** Cutline can estimate the foreground speaker when one voice is consistently louder across several turns. Look for **Estimated foreground voice** in the dashboard. Check those captions before sharing, especially when a teammate has a louder microphone. Cutline withholds words during detected overlaps in this mode.
+
 **When teammates talk over the streamer** &nbsp; With a saved voice profile and the optional separator, Cutline can isolate up to two ambiguous regions per live analysis window. A word from an overlap must pass voice checks and line up with visible lip movement. **Low power** skips separation.
 
 After setting up speaker recognition, close Cutline and run `python setup_bilingual.py` to install the [optional Hinglish recognizer and separator](docs/guide.md#phase-131-optional-speech-models). Restart the studio and leave the creator's language on **Auto** for mixed-language streams.
@@ -235,7 +264,7 @@ python smoke.py
 | Dashboard and local server | [index.html](index.html) · [app.py](app.py) |
 | Capture and monitoring | [monitor.py](monitor.py) · [recording.py](recording.py) · [kick_replay.py](kick_replay.py) |
 | Ranking and framing | [highlights.py](highlights.py) · [signals.py](signals.py) · [framing.py](framing.py) |
-| Voice matching and lip sync | [voice_profile.py](voice_profile.py) · [dialogue.py](dialogue.py) · [lipsync.py](lipsync.py) |
+| Voice matching and lip sync | [voice_profile.py](voice_profile.py) · [dialogue.py](dialogue.py) · [lipsync.py](lipsync.py) · [live_review.py](live_review.py) |
 | Speech and captions | [speech_engine.py](speech_engine.py) · [hinglish.py](hinglish.py) · [gaming_speech.py](gaming_speech.py) |
 | Library, edits and drafts | [library.py](library.py) · [studio.py](studio.py) · [postiz_link.py](postiz_link.py) |
 
