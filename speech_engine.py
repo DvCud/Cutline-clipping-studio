@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parent
 _handles=[]
 
-def load_model(cpu=False):
+def load_model(cpu=False,hinglish=False):
     from faster_whisper import WhisperModel
     import ctranslate2
     if not cpu and ctranslate2.get_cuda_device_count():
@@ -19,7 +19,15 @@ def load_model(cpu=False):
             try:
                 ctypes.WinDLL('cublas64_12.dll')
             except OSError:
-                return load_model(True)
+                return load_model(True,hinglish)
+        if hinglish:
+            import bilingual
+            try:
+                engine=WhisperModel(str(bilingual.ASR),device='cuda',compute_type='int8_float16',local_files_only=True)
+                engine.cutline_hinglish=True
+                return engine
+            except (RuntimeError,OSError,ValueError):
+                workflow.event('hinglish_model_fallback')
         for name in ['large-v3','turbo','small']:
             try:
                 engine=WhisperModel(name,device='cuda',compute_type='int8_float16',local_files_only=True)
@@ -28,6 +36,14 @@ def load_model(cpu=False):
                 return engine
             except (RuntimeError,OSError,ValueError):
                 pass
+    if hinglish and (cpu or not ctranslate2.get_cuda_device_count()):
+        import bilingual
+        try:
+            engine=WhisperModel(str(bilingual.ASR),device='cpu',compute_type='int8',cpu_threads=4,local_files_only=True)
+            engine.cutline_hinglish=True
+            return engine
+        except (RuntimeError,OSError,ValueError):
+            workflow.event('hinglish_model_fallback')
     try:
         return WhisperModel('small',device='cpu',compute_type='int8',cpu_threads=4,local_files_only=True)
     except (OSError,ValueError):
@@ -37,6 +53,9 @@ def fragmented_dialogue(language,regions,samples):
     return language=='en' and len(regions)>=6 and samples>=8*16000
 
 def decode(engine,audio,detector=None,*,title='',hint='auto',confidence=None,languages=None):
+    if getattr(engine,'cutline_hinglish',False) is True:
+        import bilingual
+        return bilingual.decode(engine,audio,confidence,languages)
     import re
     from hinglish import has_urdu
     opts=dict(task='transcribe',beam_size=1,temperature=0,vad_filter=True,

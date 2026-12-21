@@ -6,8 +6,8 @@ from urllib.parse import urlsplit
 
 DEFAULT = dict(layout='auto', language='auto', seconds=36, focus='balanced', learn=True)
 OPTIONS = dict(layout=('auto','speaker','full','tl','tr','bl','br'),
-               language=('auto','hi','en'), seconds=(24,36,42),
-               focus=('balanced','reaction','question','story'), learn=(True,False))
+               language=('auto','hi','en','prime'), seconds=(24,36,42),
+               focus=('balanced','reaction','question','story','gaming','humor','insight','debate'), learn=(True,False))
 VOTES = {'keep':1, 'skip':-1, 'favorite':2}
 
 
@@ -111,14 +111,15 @@ def profile(db, catalog, identity, legacy=None, settings_key=None):
     return dict(**prefs, votes=dict(votes), weights=learned if prefs['learn'] else {})
 
 
-def bonus(prefs, lines, seconds):
+def bonus(prefs, lines, seconds, assessment=None):
     if not prefs or not lines:
         return 0
     gap = max((y[0]-x[1] for x,y in zip(lines,lines[1:])),default=0)
-    h = estimate(' '.join(w for _,_,w in lines),seconds,gap)
+    import moment_quality
+    h = assessment or moment_quality.assess(lines,seconds)
     traits = h['traits']
     learned = sum(prefs.get('weights',{}).get(t,0) *
-                  (1 if t in ('reaction','question','story','payoff') else .15)
+                  (1 if t in ('reaction','question','story','payoff','gaming','humor','insight','debate') else .15)
                   for t in traits)
     focus = .85 if prefs.get('focus') in traits else 0
     return focus + max(-.8,min(.8,learned*.48)) + ((h['score'] or 0)-55)/110

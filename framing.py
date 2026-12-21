@@ -1,4 +1,5 @@
 """Local vertical framing. Coordinates are fractions of the landscape source."""
+import performance
 import sys
 import threading
 import subprocess
@@ -301,7 +302,7 @@ def plan(ffmpeg,path,a,b,lines,mode,wide,previous=None):
     with av.open(str(path)) as video:
         stream=video.streams.video[0].codec_context
         aspect=stream.width/stream.height
-        width=min(1280,stream.width)
+        width=min(performance.preview(),stream.width)
     if aspect<1.15: return wide,'Full frame',[]
     if mode=='auto' and b-a>=3:
         # Stop early for fixed insets instead of tracking the show at five fps.

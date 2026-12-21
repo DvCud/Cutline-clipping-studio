@@ -115,6 +115,7 @@ dialog input[type=range]{accent-color:#28744f;padding:0}
 <form><input id="url" required type="url" placeholder="Paste a stream or video link" aria-label="Stream link"><label id="quantity">How many clips?<input id="limit" type="number" min="1" step="1" placeholder="As many as possible" style="width:172px"></label><button>Make clips →</button></form>
 <div id="err" role="alert"></div>
 <div id="clipOptions"><label class="subChoice">Subtitles <input type="checkbox" role="switch" id="subtitles" checked><span aria-hidden="true"></span></label>
+<label class="layoutChoice" style="flex:0 1 auto">Processing <select id="processing" title="Applies to all jobs on this PC"><option value="auto">Auto</option><option value="background">Background</option><option value="eco">Low power</option></select></label>
 <label class="layoutChoice">Layout <select id="layout"></select><small id="layoutHelp"></small></label></div>
 <div class="meta"><span>Hindi, Hinglish &amp; English captions</span><span>Vertical 9:16</span><span>MP4 export</span></div></div>
 <div id="monitor">
@@ -157,6 +158,7 @@ dialog input[type=range]{accent-color:#28744f;padding:0}
 <p>Cutline stores a voice profile on this PC for future live captions on this channel. It stays until removed. Only enroll a voice you have permission to use.</p>
 <p role="status" id="voiceStatus"></p>
 <button id="voiceSave">Save profile</button>
+<button id="voiceImprove" hidden>Add verified speech</button>
 <button id="voiceRemove" hidden>Remove profile</button>
 <button onclick="this.closest('dialog').close()">Close</button>
 </dialog>
@@ -165,10 +167,10 @@ dialog input[type=range]{accent-color:#28744f;padding:0}
 <small>CREATOR MEMORY · ON THIS PC</small>
 <h2 id="prefTitle"></h2>
 <p id="prefSummary"></p>
-<label>Prioritize<select name="focus"><option value="balanced">Balanced</option><option value="reaction">Reactions</option><option value="question">Opening questions</option><option value="story">Story turns</option></select></label>
+<label>Prioritize<select name="focus"><option value="balanced">Balanced</option><option value="reaction">Reactions</option><option value="question">Opening questions</option><option value="story">Story turns</option><option value="gaming">Clutches and wins</option><option value="humor">Funny moments</option><option value="insight">Podcast insights</option><option value="debate">Debates</option></select></label>
 <label>Target length<select name="seconds"><option value="24">Short · 24 seconds</option><option value="36">Standard · 36 seconds</option><option value="42">Extended · 42 seconds</option></select></label>
 <label>Default framing<select name="layout"><option value="auto">Smart layout</option><option value="speaker">Speaker</option><option value="full">Full frame</option><option value="tl">Facecam · top left</option><option value="tr">Facecam · top right</option><option value="bl">Facecam · bottom left</option><option value="br">Facecam · bottom right</option></select></label>
-<label>Speech recognition<select name="language"><option value="auto">Detect automatically</option><option value="hi">Hindi / Hinglish</option><option value="en">English</option></select></label>
+<label>Speech recognition<select name="language"><option value="auto">Detect automatically</option><option value="hi">Hindi / Hinglish</option><option value="prime">Hinglish Prime (experimental)</option><option value="en">English</option></select></label>
 <label><input type="checkbox" name="learn"> Learn from my ratings</label>
 <p>Keep and ★ favor similar moments. Skip reduces their priority without deleting anything. Click a rating again to undo it.</p>
 <small>Applies to future jobs. A manual framing choice overrides this default. Use Captions &amp; glossary for custom spellings.</small>
@@ -361,7 +363,7 @@ function showJob(id,j,now){
  link.href=link.textContent=j.url
  const goal=j.limit?' of '+j.limit:''
  el.querySelector('p').textContent=(j.stop&&!j.done?'Finishing up':j.stage)+' · '+j.count+goal+' saved'
- el.querySelector('small').textContent=[j.framing,j.note].filter(Boolean).join(' · ')
+ el.querySelector('small').textContent=[j.framing,j.encoder,j.forecastBytes&&!j.done?('Space estimate '+(j.forecastBytes/1073741824).toFixed(2)+' GiB'):'',j.note].filter(Boolean).join(' · ')
  if(j.layoutPreview&&!j.done){
   const img=document.createElement('img')
   img.src='data:image/jpeg;base64,'+j.layoutPreview
@@ -770,34 +772,35 @@ const panel=$('#captionPanel')
 $('#closeCC').onclick=()=>panel.close()
 function voicePanel(file,duration){
  const panel=$('#voicePanel'), player=$('#voiceVideo'), status=$('#voiceStatus')
- const save=$('#voiceSave'), remove=$('#voiceRemove')
+ const improve=$('#voiceImprove'),save=$('#voiceSave'), remove=$('#voiceRemove')
  player.src='/'+file
  panel.onclose=()=>{player.pause();player.removeAttribute('src');player.load()}
  $('#voiceMark').onclick=()=>{$('#voiceStart').value=player.currentTime.toFixed(1)}
  $('#voiceStart').value=0
  $('#voiceLength').value=Math.min(15,duration||15)
- remove.hidden=true
+ improve.hidden=remove.hidden=true
  panel.showModal()
  async function update(action){
   const start=Number($('#voiceStart').value),seconds=Number($('#voiceLength').value)
-  if(action==='save'&&(!(start>=0)||!(seconds>=7&&seconds<=30)||start+seconds>duration+.1)){
+  if(['save','improve'].includes(action)&&(!(start>=0)||!(seconds>=7&&seconds<=30)||start+seconds>duration+.1)){
    status.textContent='Choose 7–30 seconds within the clip.'
    return
   }
-  save.disabled=remove.disabled=true
+  improve.disabled=save.disabled=remove.disabled=true
   status.textContent=action==='save'?'Checking speech on this PC…':'Checking profile…'
   try{
    const reply=await post('voice',JSON.stringify({file,action,start,seconds}))
-   if(!reply.ok)throw Error(reply.status===400?'Choose a longer, clearer sample with one speaker.':'Profile unavailable. Check the speaker model and try again.')
+   if(!reply.ok)throw Error(reply.status===400?'Choose a clear sample of the same speaker. A voice mismatch will be rejected.':'Profile unavailable. Check the speaker model and try again.')
    const data=await reply.json()
    if(panel.dataset.file!==file)return
-   remove.hidden=!data.saved
+   improve.hidden=remove.hidden=!data.saved
    save.textContent=data.saved?'Replace profile':'Save profile'
    status.textContent=data.saved?'Voice matching is on for this channel.':'No saved voice. Multi-speaker clips use lip sync alone.'
   }catch(e){status.textContent=e.message}
-  finally{save.disabled=remove.disabled=false}
+  finally{improve.disabled=save.disabled=remove.disabled=false}
  }
  panel.dataset.file=file
+ improve.onclick=()=>update('improve')
  save.onclick=()=>update('save')
  remove.onclick=()=>update('remove')
  update('status')
@@ -853,6 +856,13 @@ async function saveWords(rebuild){
 }
 $('#saveCC').onclick=()=>saveWords(true)
 $('#saveTerms').onclick=()=>saveWords(false)
+$('#processing').onchange=async function(){
+ this.disabled=true
+ try{
+  if(!(await post('performance',this.value)).ok)throw Error()
+ }catch{alert('Could not save processing mode. Check your local studio connection.')}
+ finally{this.disabled=false;refresh()}
+}
 async function refresh(){
  if(busy){again=true;return}
  clearTimeout(timer)
@@ -860,6 +870,7 @@ async function refresh(){
  busy=true
  try{
  const s=await (await fetch(last?'/state?revision='+encodeURIComponent(last):'/state',{signal:AbortSignal.timeout(12000)})).json()
+ if(s.performance&&!$('#processing').disabled&&document.activeElement!==$('#processing'))$('#processing').value=s.performance
  showChannels(s.channels||[])
  $('#status').textContent='●  Local studio  ·  '+(s.postiz?'Postiz drafts enabled':'Saving on this PC')
  const active=Object.values(s.jobs).some(j=>!j.done)
@@ -977,14 +988,26 @@ async function refresh(){
   const h=m.highlight
   a.querySelector('.grade summary').textContent=h?.score==null?'Unscored · Why?':'Highlight score · '+h.score+'/100'
   a.querySelector('.grade div').textContent=(h?.reasons||[]).join(' · ')+' — Caption cues only. Ratings influence future picks.'
+  if(h?.parts && h.weights){
+   const panel=a.querySelector('.grade div')
+   panel.textContent=(h.reasons||[]).join(' · ')
+   for(const [label,max] of Object.entries(h.weights)){
+    const row=document.createElement('div')
+    row.textContent=label+'  '+(h.parts[label]==null?'— unavailable':h.parts[label]+' / '+max)
+    panel.append(row)
+   }
+   const note=document.createElement('small')
+   note.textContent='Estimated from available signals only. Ratings influence future picks.'
+   panel.append(note)
+  }
   if(m.captionConfidence){
    const c=m.captionConfidence
    a.querySelector('.grade summary').textContent+=' · Captions '+c.score+'/100'
    const voices=new Set((m.speakerTurns||[]).map(t=>t[2])).size
-   if(voices>1)a.querySelector('.grade div').textContent+=' Estimated voice groups · '+voices+'.'
-   if(m.reactionPeaks)a.querySelector('.grade div').textContent+=' Visible reaction peaks · '+m.reactionPeaks+'.'
-   if(c.agreement)a.querySelector('.grade div').textContent+=' Transcript agreement · '+c.agreement+'%.'
-   a.querySelector('.grade div').textContent+=' Caption confidence is an estimate. '+c.reasons.join(' · ')+(m.reactionBonus?' · Facecam motion contributed to ranking.':'')
+   if(voices>1)a.querySelector('.grade div').append(' Estimated voice groups · '+voices+'.')
+   if(m.reactionPeaks)a.querySelector('.grade div').append(' Visible reaction peaks · '+m.reactionPeaks+'.')
+   if(c.agreement)a.querySelector('.grade div').append(' Transcript agreement · '+c.agreement+'%.')
+   a.querySelector('.grade div').append(' Caption confidence is an estimate. '+c.reasons.join(' · ')+(m.reactionBonus?' · Facecam motion contributed to ranking.':''))
   }
   a.querySelectorAll('.ratings button').forEach(b=>b.setAttribute('aria-pressed',m.feedback===b.value))
   a.querySelector('strong').textContent=(m.edited?'Edited · ':'')+title

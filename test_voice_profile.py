@@ -28,6 +28,10 @@ class Profiles(unittest.TestCase):
                 return vp.manage(None,'kick.com/one',dict(action=action),lambda *a:bytes(16000*4*10),lambda a:[])
             self.assertTrue(manage('save')['saved'])
             np.testing.assert_allclose(vp.read('kick.com/one'),v)
+            self.assertTrue(manage('improve')['saved'])
+            with patch.object(dialogue,'windows',return_value=[(i,np.eye(256)[1]) for i in range(10)]):
+                with self.assertRaises(ValueError):manage('improve')
+            np.testing.assert_allclose(vp.read('kick.com/one'),v)
             self.assertIsNone(vp.read('twitch.tv/one'))
             self.assertFalse(manage('remove')['saved'])
             self.assertIsNone(vp.read('kick.com/one'))

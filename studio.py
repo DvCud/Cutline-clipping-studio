@@ -161,7 +161,7 @@ def edit(root,data,ff):
                 vf=f'crop=trunc(iw/{zoom}/2)*2:trunc(ih/{zoom}/2)*2:(iw-ow)*{x}:(ih-oh)*{y},scale=720:1280,setsar=1'
                 ff('-ss',str(a),'-i',p,'-t',str(b-a),'-vf',vf,'-c:v','libx264','-preset','veryfast','-crf','19','-c:a','aac','-movflags','+faststart',tmp)
                 m=library.read_meta(p)
-                for k in ('social','run','master','review','checks','highlight','feedback','captionConfidence','reactionBonus','reactionPeaks','speakerTurns'): m.pop(k,None)
+                for k in ('social','run','master','review','checks','highlight','momentSignature','feedback','captionConfidence','reactionBonus','reactionPeaks','speakerTurns'): m.pop(k,None)
                 excerpt=retime(p.with_suffix('.srt'),dest.with_suffix('.srt'),a,b)
                 english=retime(p.with_suffix('.en.vtt'),dest.with_suffix('.en.vtt'),a,b)
                 m.update(start=source_span(m,a,b),duration=round(b-a,2),

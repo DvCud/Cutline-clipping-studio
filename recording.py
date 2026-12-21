@@ -1,4 +1,5 @@
 """Download validated recording tracks with yt-dlp's native downloaders."""
+import performance
 import json
 from pathlib import Path
 import time
@@ -23,13 +24,15 @@ def download(url,job,folder):
         job['stage']='Checking available podcast tracks'
         options=dict(quiet=True,noplaylist=True,js_runtimes={'node':{}},socket_timeout=20,
                      retries=2,fragment_retries=3,skip_unavailable_fragments=False,
-                     concurrent_fragment_downloads=5,check_formats=True,
+                     concurrent_fragment_downloads=5 if performance.parallel() else 2,check_formats=True,
                      format=selector,progress_hooks=[progress],noprogress=True)
         try:
             with yt_dlp.YoutubeDL(options) as dl:
                 info=dl.extract_info(url,download=False)
                 if info.get('is_live'): raise ValueError('Source is still live')
                 tracks=info.get('requested_formats') or [info]
+                size=sum(performance.track_size(t,info.get('duration')) for t in tracks)
+                performance.check_space(folder,job,size+120_000_000)
                 paths=[]
                 for n,track in enumerate(tracks):
                     job['stage']=f'Downloading recording · track {n+1} of {len(tracks)}'

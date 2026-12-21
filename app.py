@@ -13,8 +13,8 @@ os.environ.update(HF_HOME=str(ROOT/'.models'), HF_HUB_DISABLE_XET='1')
 import numpy as np
 import imageio_ffmpeg, requests
 from topics import boundaries
-import durable, coverage_check, postiz_link, studio, signals, library, recording, captions, speech_engine, framing, base64
-import voice_profile, dialogue, quality_gate, personalization, kick_replay, workflow, highlights, monitor
+import performance, durable, coverage_check, postiz_link, studio, signals, library, recording, captions, speech_engine, framing, base64
+import moment_quality, voice_profile, dialogue, quality_gate, personalization, kick_replay, workflow, highlights, monitor
 from functools import wraps
 from concurrent.futures import ThreadPoolExecutor
 from hinglish import romanize
@@ -29,7 +29,8 @@ pending = queue.Queue()
 config = Path('postiz.json')
 
 def ff(*args):
-    p = subprocess.run([FF,'-loglevel','error','-y',*args],capture_output=True)
+    p = subprocess.run([FF,'-loglevel','error','-y',*args],capture_output=True,
+                       creationflags=0 if performance.mode=='auto' else getattr(subprocess,'BELOW_NORMAL_PRIORITY_CLASS',0))
     if p.returncode:
         raise RuntimeError(p.stderr.decode(errors='replace')[-350:])
     return p.stdout
@@ -45,18 +46,53 @@ def serialized(fn):
     return locked
 
 @serialized
-def prepare_models():
+def prepare_models(hinglish=False):
     global model,translator
+    import bilingual
+    requested=hinglish and bilingual.available()
+    if model is not None and (getattr(model,'cutline_hinglish',False) is True)!=requested and not (
+            requested and getattr(model,'prime_fallback',False) is True):
+        model=None
     if model is None:
-        model=speech_engine.load_model()
+        free=performance.free_vram()
+        options={'hinglish':True} if requested else {}
+        if free is not None and free<1400:options['cpu']=True
+        model=speech_engine.load_model(**options)
+        if requested and getattr(model,'cutline_hinglish',False) is not True:
+            model.prime_fallback=True
     if translator is None and (getattr(model,'cutline_turbo',False) is True or
                                getattr(model,'cutline_full',False) is True):
         translator=speech_engine.load_model(cpu=True)
 
+def release_models():
+    global model,translator
+    import gc, bilingual
+    with model_lock:
+        if not pending.empty() or any(not j.get('done') for j in jobs.copy().values()):
+            return False
+        model=translator=None
+        with dialogue.lock:
+            dialogue._asr=dialogue._embed=None
+        with bilingual.separation_lock:
+            bilingual.separator.cache_clear()
+        framing.shutdown()
+    gc.collect()
+    return True
+
+last_job_end=time.monotonic()
+
+def idle_models():
+    released=None
+    while True:
+        time.sleep(15)
+        last=last_job_end
+        if last!=released and time.monotonic()-last >= (60 if performance.mode=='eco' else 600):
+            if release_models():released=last
+
 def warm_live(job):
     try:
         start=time.monotonic()
-        prepare_models()
+        prepare_models(job.get('prefs',{}).get('language')=='prime')
         workflow.event('models_ready','model',job=job,seconds=round(time.monotonic()-start,3))
     except Exception:
         workflow.event('warmup_deferred','model',job=job)
@@ -73,21 +109,37 @@ def warm_live(job):
 def speech(audio,job):
     global model
     if model is None: job['stage']='Preparing multilingual captions'
-    prepare_models()
+    prepare_models(job.get('prefs',{}).get('language')=='prime')
+    hint=job.get('prefs',{}).get('language','auto')
+    if hint=='prime':
+        hint='hi'
+        if getattr(model,'cutline_hinglish',False) is not True:
+            job['note']='Hinglish Prime unavailable. Using standard Hindi.'
     job['stage']='Listening for Hindi, Hinglish and English'
     try:
-        words=speech_engine.decode(model,audio,translator,title=job.get('title',''),hint=job.get('prefs',{}).get('language','auto'),confidence=job.get('_confidence'),languages=job.get('_languages'))
+        words=speech_engine.decode(model,audio,translator,title=job.get('title',''),hint=hint,confidence=job.get('_confidence'),languages=job.get('_languages'))
     except RuntimeError:
         if model.model.device!='cuda': raise
         model=None
         model=speech_engine.load_model(cpu=True)
+        if job.get('prefs',{}).get('language')=='prime':
+            model.prime_fallback=True
+            job['note']='Hinglish Prime unavailable. Using standard Hindi on CPU.'
         job['stage']='Transcribing on CPU'
-        words=speech_engine.decode(model,audio,translator,title=job.get('title',''),hint=job.get('prefs',{}).get('language','auto'),confidence=job.get('_confidence'),languages=job.get('_languages'))
+        words=speech_engine.decode(model,audio,translator,title=job.get('title',''),hint=hint,confidence=job.get('_confidence'),languages=job.get('_languages'))
     words=captions.channel_spelling(words,job.get('title',''))
     if len(audio)>=5*16000:
         regions=highlights.regions(audio)
         lang='hi' if captions.contains_hindi(words) else ('en' if words else None)
-        words=coverage_check.repair(model,audio,words,lang,regions)
+        hindi=lang=='hi' or 'hi' in job.get('_languages',[])
+        retries=[]
+        if hindi and job.get('subtitles',True):
+            import speech_review
+            words=speech_review.rescue(model,audio,words,regions,job.get('_confidence',[]),retries)
+        if not retries:words=coverage_check.repair(model,audio,words,lang,regions)
+        if hindi:
+            import speech_review
+            words=speech_review.sentences(speech_review.polish(captions.clean(words),job.get('title','')))
     return words
 
 @workflow.trace('translate','model')
@@ -97,7 +149,7 @@ def english_track(dest,title=''):
     audio=np.frombuffer(ff('-i',dest,'-vn','-ac','1','-ar','16000','-f','f32le','-'),dtype='<f4')
     global translator
     engine=model
-    if engine is None or getattr(engine,'cutline_turbo',False) is True:
+    if engine is None or getattr(engine,'cutline_turbo',False) is True or getattr(engine,'cutline_hinglish',False) is True:
         if translator is None: translator=speech_engine.load_model(cpu=True)
         engine=translator
     full=getattr(engine,'cutline_full',False) is True
@@ -160,8 +212,7 @@ def moments(audio, words, require_speech=False,weights=None,prefs=None,evidence=
     for i,(start,end,text) in enumerate(words):
         if end not in end_set: continue
         following=words[i+1][0] if i+1<len(words) else duration
-        complete=(text.endswith(('.', '!', '?',chr(2404))) and not text.endswith('...')) or coverage_check.resolved(words[i:i+1])
-        breaks[end]=(min(duration,end+.25,max(end,following)),complete)
+        breaks[end]=(min(duration,end+.25,max(end,following)),moment_quality.complete(text))
     choices=[]
     times=[w[0] for w in words]
     ordered=all(a<=b for a,b in zip(times,times[1:]))
@@ -173,7 +224,7 @@ def moments(audio, words, require_speech=False,weights=None,prefs=None,evidence=
         b=min(n,a+target)
         nearest=min((s for s in ends if abs(s-b)<7 and s>a+18),
                     key=lambda s:abs(s-b)-(2 if breaks[s][1] else 0),default=None)
-        if require_speech and (nearest is None or not breaks[nearest][1]):
+        if nearest is None or not breaks[nearest][1]:
             # A finished thought is preferable to a longer cut ending mid-sentence.
             finished=[s for s in ends if a+13<=s<=b+6 and breaks[s][1]]
             if finished: nearest=min(finished,key=lambda s:abs(s-b))
@@ -182,11 +233,25 @@ def moments(audio, words, require_speech=False,weights=None,prefs=None,evidence=
         else:
             # Continuous speech without punctuation. Avoid cutting a word in half.
             b=min((end for _,end,_ in words if abs(end-b)<1 and end<=n),key=lambda end:abs(end-b),default=b)
-        a=max(0,a-.18)
+        if ordered and times:
+            index=bisect_left(times,a)
+            setup=moment_quality.include_setup(words,index)
+            if setup<index:a=times[setup]
+            # Pre-roll must not include the preceding speaker's last syllable.
+            previous=words[setup-1][1] if setup else 0
+            a=max(0,a-.18,min(previous,a))
+        else:a=max(0,a-.18)
         if b-a<min(13 if require_speech and nearest and breaks[nearest][1] else 15,n): continue
         if (a,b) in seen: continue
         seen.add((a,b))
         lines=words[bisect_left(times,a):bisect_left(times,b)] if ordered else [w for w in words if a<=w[0]<b]
+        if len(lines)>=5 and not moment_quality.complete(lines[-1][2]):
+            # Back up to the previous sentence instead of leaving a dangling clause.
+            stop=next((i for i in range(len(lines)-2,3,-1)
+                       if lines[i][1]-a>=13 and b-lines[i][1]<=7 and moment_quality.complete(lines[i][2])),None)
+            if stop is not None:
+                b=min(lines[stop+1][0],lines[stop][1]+.2)
+                lines=lines[:stop+1]
         if evidence:
             regions,spans,events=evidence
             evidence_score=quality_gate.assess(lines,a,b,regions,spans)
@@ -207,7 +272,13 @@ def moments(audio, words, require_speech=False,weights=None,prefs=None,evidence=
             score-=min(.55,max(0,gap-4)*.12)
         if evidence:
             score+=quality_gate.reaction_bonus(events,a,b)+evidence_score['score']/200
-        score+=personalization.bonus(prefs,lines,b-a)
+        if lines:
+            grade=moment_quality.assess(lines,b-a,quality_gate.reaction_bonus(events,a,b) if evidence else 0,
+                                        clarity=evidence_score['score'] if evidence else None)
+            score+=(grade['score']-50)/32
+            if 'ending' not in grade['traits']:score-=.65
+            if 'Long speech gap' in grade['reasons']:score-=1.45
+            score+=personalization.bonus(prefs,lines,b-a,grade)
         choices.append((score+signals.bonus(weights,a,b),a,b,lines))
     chosen=[]
     for score,a,b,lines in sorted(choices,reverse=True):
@@ -231,10 +302,7 @@ def render(path,a,b,lines,dest,live=False,job=None,source_words=None):
         b-=sum(y-x for x,y in cuts)
     groups=list(captions.groups(lines,a,b))
     sub=Path(dest.stem+'.srt')
-    graph='[0:v]split[fg][bg];[bg]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,boxblur=24:2,eq=brightness=-0.17[back];[fg]scale=720:1280:force_original_aspect_ratio=decrease[front];[back][front]overlay=(W-w)/2:(H-h)/2,setsar=1'
-    if live:
-        graph=graph.replace('scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,boxblur=24:2',
-                            'scale=180:320:force_original_aspect_ratio=increase,crop=180:320,boxblur=6:2,scale=720:1280')
+    graph='[0:v]split[fg][bg];[bg]scale=180:320:force_original_aspect_ratio=increase,crop=180:320,boxblur=6:2,eq=brightness=-0.17,scale=720:1280:flags=fast_bilinear[back];[fg]scale=720:1280:force_original_aspect_ratio=decrease[front];[back][front]overlay=(W-w)/2:(H-h)/2,setsar=1'
     inputs=path if isinstance(path,tuple) else (path,)
     wide=graph
     if job is not None:
@@ -282,17 +350,19 @@ def render(path,a,b,lines,dest,live=False,job=None,source_words=None):
                 base=graph+f",select='not({skip})',setpts=N/FRAME_RATE/TB"
                 audio_filter=f"aselect='not({skip})',asetpts=N/SR/TB,"+audio_filter
             video=base+(',split[clean][caption];[caption]null' if keep else '')+subtitle+'[out]'
+            codec=(*codec,'-threads:v',str(performance.threads()))
             extra=['-map','[clean]','-t',str(b-a),*codec,'-pix_fmt','yuv420p',clean] if keep else []
-            ff(*args,'-filter_complex',video,'-map','[out]','-map',f'{len(inputs)-1}:a:0','-t',str(b-a),
+            ff('-threads',str(performance.threads()),*args,'-filter_complex_threads',str(performance.threads()),'-filter_complex',video,'-map','[out]','-map',f'{len(inputs)-1}:a:0','-t',str(b-a),
                '-af',audio_filter,'-ar','48000','-c:a','aac',
                *codec,'-pix_fmt','yuv420p','-movflags','+faststart',tmp,*extra)
         hardware=False
-        if live:
+        if performance.nvenc(live):
             try:
                 encode('-c:v','h264_nvenc','-preset','p4','-rc','vbr','-cq','21','-b:v','0')
                 hardware=True
                 workflow.event('nvenc')
             except RuntimeError:
+                performance.retry_at=time.monotonic()+120
                 workflow.event('cpu_fallback')
         if not hardware:
             try:
@@ -304,6 +374,7 @@ def render(path,a,b,lines,dest,live=False,job=None,source_words=None):
                 job.pop('layoutPreview',None)
                 workflow.event('layout_fallback',reason='encode')
                 encode('-c:v','libx264','-preset','veryfast','-crf','21')
+        if job is not None:job["encoder"]="NVENC" if hardware else "CPU"
         if keep:clean.replace(dest.with_suffix('.master.mp4'))
         tmp.replace(dest)
         if groups: dest.with_suffix('.srt').write_bytes(sub.read_bytes())
@@ -345,7 +416,7 @@ def analyze(path,job):
         if not windows:
             job['gateReason']='Waiting for dialogue above music or noise'
             return len(audio)/16000,[]
-    with ThreadPoolExecutor(max_workers=3) as executor:
+    with ThreadPoolExecutor(max_workers=3 if performance.parallel() else 1) as executor:
         voices=None
         if live:
             recognized=[]
@@ -361,7 +432,7 @@ def analyze(path,job):
             evidence=(job['uncertainVoice'],reference,job['voiceMatches'])
             job['speakers']=[]
             job['agreement']=0
-            if job.get('prefs',{}).get('language')!='hi' and len(windows)==1 and windows[0][0]==0 and windows[0][1]==len(audio)/16000:
+            if job.get('prefs',{}).get('language') not in ('hi','prime') and len(windows)==1 and windows[0][0]==0 and windows[0][1]==len(audio)/16000:
                 voices=executor.submit(dialogue.inspect_audio,audio,regions,recognized,*evidence)
             elif job.get('subtitles',True):
                 voices=executor.submit(dialogue.identify,audio,regions,*evidence)
@@ -373,10 +444,18 @@ def analyze(path,job):
                 confidence=[]
                 job['hindiSpans']=[]
                 english=False
+                speech_audio=audio
+                if voices is not None and reference is not None and job.get('prefs',{}).get('language') in ('hi','prime'):
+                    import bilingual
+                    try:
+                        voices.result()
+                        speech_audio=bilingual.isolate(audio,reference,job['uncertainVoice'])
+                    except Exception as exc:
+                        workflow.event('separation_unavailable',reason=type(exc).__name__)
                 for start,stop in windows:
                     job['_confidence']=[]
                     job['_languages']=recognized if voices is not None else []
-                    group=speech(audio[round(start*16000):round(stop*16000)],job)
+                    group=speech(speech_audio[round(start*16000):round(stop*16000)],job)
                     detected=job.pop('_languages')
                     english='en' in detected
                     if 'hi' in detected:job['hindiSpans'].append((start,stop))
@@ -448,12 +527,17 @@ def analyze(path,job):
 def publish(items,job):
     for _,offset,path,a,b,lines in items:
         if job.get('stop') and (not job['live'] or job.get('watch')): break
+        history=job.get('_prior',[])
+        signature=moment_quality.fingerprint(' '.join(w for _,_,w in lines))
+        if moment_quality.duplicate(signature,history):
+            workflow.event('skip_repeated_highlight')
+            continue
         started=time.time()
         job['stage']='Rendering vertical video'
         folder=library.folder_for(OUT,job['source'],job['title'],datetime.fromtimestamp(job.get('started',started)))
         name=time.strftime('%Y%m%d-%H%M%S-')+uuid.uuid4().hex[:6]+'.mp4'
         if durable.active(job):
-            durable.space(OUT)
+            performance.check_space(OUT,job,(b-a)*2_000_000)
             if job.get('limit') and job['count']>=job['limit']:break
             slot=str(round(offset+a,1)) if not job.get('live') else 'live-'+str(job.get('nextPiece',0))+'-'+str(round(a,2))
             name=durable.db.slot(job,slot,name)
@@ -515,7 +599,11 @@ def publish(items,job):
                     dest.with_suffix('.words.json').write_text(json.dumps([[max(0,round(t-a,3)),min(round(b-a,3),round(e-a,3)),w] for t,e,w in lines]),'utf8')
             meta['captionGap']=captions.longest_gap(dest.with_suffix('.srt'),b-a) if mode=='all' else 0
             if job.get('profileKey'): meta['profileKey']=job['profileKey']
-            meta['highlight']=personalization.estimate(' '.join(w for _,_,w in source_words),b-a,meta['captionGap'])
+            if signature:meta['momentSignature']=signature
+            scored=coverage_check.retime(source_words,cuts) if cuts else source_words
+            meta['highlight']=moment_quality.assess(scored,b-a,reaction,
+                signals.audience(offset+a,offset+original_end,job.get('_heat',[])),
+                rating['score'] if rating else None,history)
             if mode=='all':workflow.event('caption_coverage',longest_gap=meta['captionGap'])
             if hindi and mode=='all':
                 job['stage']='Preparing English subtitles'
@@ -583,6 +671,7 @@ def shortlist(pool,candidates,limit):
         scores.append(score)
     times=[x[1]+x[3] for x in items]
     topics=[set(re.findall(r'\w{4,}',' '.join(w[2] for w in item[-1]).lower())) for item in items]
+    categories=[moment_quality.category(item[-1]) for item in items]
     repeated=[0.]*len(items)
     nearest=[300]*len(items)
     remaining=list(range(len(items)))
@@ -591,6 +680,8 @@ def shortlist(pool,candidates,limit):
         remaining.remove(winner)
         chosen.append(items[winner])
         for i in remaining:
+            if categories[i] and categories[i]==categories[winner]:
+                repeated[i]=max(repeated[i],.45)
             shared=topics[i]&topics[winner]
             if len(shared)>=3:
                 repeated[i]=max(repeated[i],1.2*len(shared)/len(topics[i]|topics[winner]))
@@ -602,14 +693,20 @@ def apply_preferences(url,info,job):
     fallback=durable.identity(url) if urlsplit(url).hostname else job['source']
     job['creator']=str(creator or fallback)
     job['profileKey']=personalization.scope(url,job['creator'])
-    job['prefs']=personalization.for_job(durable.db,library.snapshot(OUT)['clips'],job['profileKey'],job['source'])
+    catalog=library.snapshot(OUT)['clips']
+    job['_prior']=[m['momentSignature'] for m in catalog.values()
+                   if m.get('momentSignature') and m.get('profileKey')==job['profileKey']
+                   and m.get('source')!=job['source']]
+    job['_heat']=info.get('heatmap') or []
+    job['prefs']=personalization.for_job(durable.db,catalog,job['profileKey'],job['source'])
     job['effectiveLayout']=job['prefs']['layout'] if job.get('layout','auto')=='auto' else job['layout']
     workflow.event('creator_preferences',votes=sum(job['prefs']['votes'].values()),learning=job['prefs']['learn'])
 
 def download_recording(url,job):
     import tempfile
     job.update(eta=None,progress=0)
-    with tempfile.TemporaryDirectory(dir=ROOT/'work') as folder:
+    with tempfile.TemporaryDirectory(prefix='cutline-scratch-',dir=ROOT/'work') as folder:
+        (Path(folder)/'.cutline-temp').touch()
         info=recording.download(url,job,Path(folder))
         if 'prefs' not in job:
             job['source']=job.get('source') or library.source_id(info,uuid.uuid4().hex)
@@ -661,6 +758,7 @@ def process_recording(info,job,folder):
             except Exception as exc: job['note']='Speech recognition unavailable: '+type(exc).__name__
         batch=[]
         for score,a,b,group in moments(audio,lines,prefs=job.get("prefs"),weights=signals.engagement(signals.scan(FF,tracks[0],offset,360,info.get('heatmap')),offset)):
+            if job.get('_prior') and moment_quality.duplicate(moment_quality.fingerprint(' '.join(w for _,_,w in group)),job['_prior']):continue
             if limit and group:
                 if has_intro and offset+a<240: score*=.45
                 if group[0][2][:1].isupper(): score+=.35
@@ -719,7 +817,8 @@ def fast_replay(info,job):
             elif job.get('scanned'):
                 elapsed=time.time()-job['started']
                 job['eta']=time.time()+elapsed*max(0,job['duration']/job['scanned']-1)
-    with tempfile.TemporaryDirectory(dir=ROOT/'work') as folder:
+    with tempfile.TemporaryDirectory(prefix='cutline-scratch-',dir=ROOT/'work') as folder:
+        (Path(folder)/'.cutline-temp').touch()
         job['reviewDir']=folder
         workflow.event('kick_scan_started','external')
         for full,batch in kick_replay.scan(info,job,FF,moments,library.clock):
@@ -758,6 +857,8 @@ def fast_replay(info,job):
             with workflow.step('compare_highlights'):
                 ranked=[(score+highlights.content_score(reviewed[a],b-a)+personalization.bonus(job.get("prefs"),reviewed[a],b-a) if a in reviewed else score,a,b)
                         for score,a,b in pool]
+                ranked=[item for item in ranked if not moment_quality.duplicate(
+                    moment_quality.fingerprint(' '.join(w for _,_,w in reviewed.get(item[1],[]))),job.get('_prior',[]))]
                 pool=highlights.diverse(ranked,limit,duration,reviewed)
                 workflow.event('finalists',reviewed=len(reviewed),starts=[round(x[1]) for x in pool])
             job['target']=len(pool)
@@ -809,11 +910,12 @@ def live_piece(folder,piece,job,ahead=None,closed=None):
             lines=[w for w in lines if w[0]>=a]
             if b-a<13 or not lines:continue
         if durable.duplicate(lines,job.get('signatures',[])):continue
+        if job.get('_prior') and moment_quality.duplicate(moment_quality.fingerprint(' '.join(w for _,_,w in lines)),job['_prior']):continue
         batch.append((score,origin,path,a,b,lines))
     # Prefer one coherent thought over several adjacent fragments.
     batch=batch[:1]
     job['batchEnd']=job['count']+len(batch)
-    if ahead is not None and batch and (not job.get('limit') or job['count']+1<job['limit']):
+    if ahead is not None and performance.parallel() and batch and (not job.get('limit') or job['count']+1<job['limit']):
         expected=origin+batch[0][4]
         following=folder/f'{i+1:06}.mkv'
         snapshot=dict(job,liveOffset=job['scanned'],lastCut=expected)
@@ -974,6 +1076,9 @@ def segment_source(url,job,local=None,live_info=None):
                 offset=job['scanned']
                 job['scanned']+=duration
                 batch=[(score,offset,piece,a,b,lines) for score,a,b,lines in highlights]
+                if job.get('_prior'):
+                    batch=[row for row in batch if not moment_quality.duplicate(
+                        moment_quality.fingerprint(' '.join(w for _,_,w in row[-1])),job['_prior'])]
                 if limit and not live:
                     previous={x[2] for x in pool}|{piece}
                     pool=shortlist(pool,batch,limit)
@@ -1006,6 +1111,7 @@ def segment_source(url,job,local=None,live_info=None):
         if not any(folder.iterdir()): folder.rmdir()
 
 def run_job(url,j,info=None):
+    global last_job_end
     try:
         with workflow.run(j):
             try:
@@ -1033,9 +1139,13 @@ def run_job(url,j,info=None):
                 if not j.get('stop'):
                     j['note']=('No accessible audio and video tracks. Check availability or sign-in requirements.'
                                if 'track' in j['stage'] else 'Processing failed ('+type(e).__name__+').')
+                    if isinstance(e,performance.LowSpace):j["note"]=str(e)
     finally:
         signals.end_chat()
         j.pop('layoutPreview',None)
+        j.pop('_prior',None)
+        j.pop('_heat',None)
+        last_job_end=time.monotonic()
         j['done']=True
         if durable.active(j):durable.db.finish(j)
         if j.get('watch'): watches.finish(j)
@@ -1070,7 +1180,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path=='/': return self.reply(Path('index.html').read_bytes(),'text/html; charset=utf-8')
         if self.path=='/state' or self.path.startswith('/state?revision='):
             catalog=library.snapshot(OUT,self.path.partition('?revision=')[2])
-            return self.reply(json.dumps(dict(channels=watches.snapshot(),jobs={k:{n:v for n,v in j.copy().items() if n!='voiceMatches'} for k,j in jobs.copy().items()},postiz=config.exists(),now=time.time(),**catalog)).encode())
+            return self.reply(json.dumps(dict(performance=performance.mode,channels=watches.snapshot(),jobs={k:{n:v for n,v in j.copy().items() if n not in ('voiceMatches','_prior','_heat')} for k,j in jobs.copy().items()},postiz=config.exists(),now=time.time(),**catalog)).encode())
         if re.fullmatch(r'/[\d-]+[a-f0-9]{6}\.en\.vtt',self.path):
             p=library.lookup(OUT,self.path[1:])
             if p.exists(): return self.reply(p.read_bytes(),'text/vtt; charset=utf-8')
@@ -1112,6 +1222,11 @@ class Handler(BaseHTTPRequestHandler):
         size=int(self.headers.get('Content-Length',0))
         if not 0<=size<=65536: return self.send_error(413)
         data=self.rfile.read(size).decode(errors='replace').strip()
+        if self.path=='/performance':
+            if data not in performance.MODES:return self.send_error(400)
+            durable.db.set('performance',data)
+            performance.mode=data
+            return self.reply(b'{}')
         if self.path=='/postiz':
             try: return self.reply(json.dumps(postiz_link.setup(config,json.loads(data))).encode())
             except PermissionError: return self.send_error(401)
@@ -1220,6 +1335,10 @@ if __name__=='__main__':
         sys.exit(0)
     library.migrate(OUT)
     durable.db=durable.Queue(ROOT/'work'/'cutline.sqlite3')
+    saved=durable.db.get('performance','auto')
+    if saved in performance.MODES:performance.mode=saved
+    try:performance.cleanup(ROOT/'work')
+    except OSError:pass
     for j in durable.db.recover():
         if j.get('stop'):
             durable.db.finish(j)
@@ -1227,6 +1346,7 @@ if __name__=='__main__':
         jobs[j['run_id']]=j
         if j.get('watch'):watches.active[j['watch']]=j
         pending.put((j['url'],j))
+    threading.Thread(target=idle_models,daemon=True).start()
     def expire():
         while True:
             try:durable.cleanup(OUT)

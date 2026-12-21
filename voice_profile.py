@@ -66,7 +66,7 @@ def manage(path,key,data,ff,regions):
     action=data['action']
     if action=='remove':
         target.unlink(missing_ok=True)
-    elif action=='save':
+    elif action in ('save','improve'):
         start=float(data.get('start',0))
         duration=float(data.get('seconds',15))
         if not 0<=start<=3600 or not 7<=duration<=30:raise ValueError
@@ -78,6 +78,10 @@ def manage(path,key,data,ff,regions):
             dialogue.load()
             if dialogue._embed is None:raise RuntimeError('Speaker model unavailable')
             vector=centroid([v for _,v in dialogue.windows(audio,spans)])
+        if action=='improve':
+            current=read(key)
+            if current is None or current@vector<.42:raise ValueError('Voice mismatch')
+            vector=dialogue.unit(.75*current+.25*vector).astype('float32')
         save(key,vector)
     elif action!='status':raise ValueError
     return dict(saved=target.is_file())
@@ -86,6 +90,7 @@ def manage(path,key,data,ff,regions):
 def filter_words(words,scores,turns,uncertain,active):
     """Strong consecutive matches can bridge a hidden mouth, never a voice clash."""
     result=[]
+    solo=not turns and len(scores)>=4 and sum(s>=.5 for _,s in scores)>=len(scores)*.6
     for word in words:
         a,b,_=word
         if any(x<b and y>a for x,y in uncertain):continue
@@ -95,9 +100,14 @@ def filter_words(words,scores,turns,uncertain,active):
         if not nearby:continue
         nearby.sort()
         distance,best=nearby[0]
-        if distance>.48 or best<.32:continue
+        isolated=solo and best>=.6 and distance<=.65 and len(nearby)==1
+        if (distance>.48 and not isolated) or best<.32:continue
         if any(d<.45 and s<.22 for d,s in nearby):continue
+        # A nearby negative window can contain a teammate finishing the
+        # previous sentence. Require visual support at that transition.
+        transition=any(d<=.75 and s<.28 for d,s in nearby)
         visible=any(a-.08<=t<=b+.08 for t in active)
+        if transition and not visible:continue
         sustained=best>=.53 and len(nearby)>1 and nearby[1][1]>=.48
-        if visible or sustained:result.append(word)
+        if visible or sustained or isolated:result.append(word)
     return result

@@ -86,3 +86,15 @@ def engagement(weights,offset):
         for i in range(len(weights)):
             weights[i]+=.4*np.clip((counts[int((offset+i)//5)]/typical-1)/3,0,1)
     return weights
+
+
+def audience(a,b,heat):
+    # Scene motion is not audience engagement.
+    levels=[row['value'] for row in heat if row['end_time']>a and row['start_time']<b]
+    counts=getattr(active,'counts',None)
+    if counts:
+        counts=counts.copy()
+        typical=max(2,float(np.median(list(counts.values()))))
+        peak=max((counts[i] for i in range(int(a//5),int(b//5)+1)),default=0)
+        levels.append(max(0,(peak/typical-1)/3))
+    return min(1,max(levels)) if levels else None

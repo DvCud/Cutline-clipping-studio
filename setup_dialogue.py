@@ -15,7 +15,7 @@ para='sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8'
 speaker='wespeaker_en_voxceleb_resnet34_LM.onnx'
 
 
-def fetch(path,asset,digest):
+def fetch(path,asset,digest,base=base):
     if path.is_file():
         with path.open('rb') as f:
             if hashlib.file_digest(f,'sha256').hexdigest()==digest:return

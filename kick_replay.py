@@ -1,4 +1,5 @@
 """Fast two-pass processing for finished Kick MPEG-TS playlists."""
+import performance
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from urllib.parse import urljoin, urlsplit
@@ -37,6 +38,7 @@ def playlist(url):
     return parts
 
 def fetch(parts,job,workers=6):
+    if not performance.parallel():workers=min(workers,2)
     local=threading.local()
     sessions=[]
     def get(part):

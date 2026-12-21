@@ -63,6 +63,8 @@ The launcher installs dependencies and face-tracking assets. The first transcrip
 
 Cutline looks for changes in speech, pacing, topics and scenes. A facecam reaction can pull in the setup that made it funny. YouTube chat bursts and replay heatmaps add audience signals when available.
 
+**Choose what matters.** Prioritize clutch plays, funny moments, podcast insights or debates. Cutline looks for a short setup before a reply, favors complete endings and checks for repeated passages across broadcasts. Expand **Highlight score** to see the [seven scoring categories](docs/guide.md#creator-preferences-and-highlight-scores) and which signals were available.
+
 **Make the next batch better.** Choose **Keep**, **Skip** or **★ Favorite** to influence future picks for that creator. Open **Creator preferences** to adjust length, language, framing and highlight focus. You can undo ratings at any time.
 
 ### 02　Frame the story
@@ -105,6 +107,8 @@ Cutline stores a speaker vector under `.models/voices-v1/` without saving extra 
 
 > [!NOTE]
 > Voice matching is experimental. Overlapping speech and small facecams can cause missed words or false matches. If Cutline cannot verify a speaker, the export may have no captions. Filtered clips skip the separate English translation because it would include other voices.
+
+**Optional Hinglish models** · Try a dedicated recognizer and two-speaker separation from [Creator preferences](docs/guide.md#phase-131-optional-speech-models). Leave automatic detection on for mixed-language streams unless you have compared results for your channel.
 
 ## Finish in the studio
 

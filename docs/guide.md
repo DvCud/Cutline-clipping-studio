@@ -57,7 +57,11 @@ Open **Creator preferences** on a clip. Choose a focus, a target length (24, 36 
 
 The local job queue database stores preferences. Each clip JSON holds at most one rating. New jobs use active ratings for the same platform and creator. Older exports without a platform key apply only when rerunning that exact source. A saved creator profile takes precedence over earlier source defaults.
 
-Expand a **Highlight score** to see the caption cues behind it. The 0–100 score estimates speech and narrative structure. It cannot predict views or measure transcription accuracy. Clips without full caption evidence remain unscored. Sort by **Highest score** or filter by **Favorites**. Selection also uses audio and available scene or engagement signals. Preferences influence transcript-ranked candidates, including reviewed finalists on limited Kick replays. Unlimited Kick replays select from audio before transcription.
+Expand **Highlight score** on new exports. The seven possible contributions are opening (20), content (20), reaction (15), audience (15), context (15), speech clarity (10) and originality (5). Unavailable categories are excluded from the denominator. Speech clarity uses the live confidence estimate. Audience uses available replay heatmap or chat peaks. A high score cannot guarantee views or accurate captions. Older and edited clips may show caption-only estimates.
+
+Choose **Clutches and wins**, **Funny moments**, **Podcast insights** or **Debates** to favor those speech cues. A cue is an estimate. Cutline cannot confirm a victory from gameplay alone. Rating a clip also updates future priorities for that creator. Selection considers nearby setup, completed sentences, pauses and topic variety. Limited Kick replays compare transcribed finalists. Unlimited Kick replays still choose from audio before transcription.
+
+New exports store a small set of hashes of ordered five-word phrases. Cutline compares them with other broadcasts by the same creator on the same platform. A close match can be skipped, so a job may return fewer clips than requested. Short passages, earlier exports without hashes and reruns of the same source are excluded from this cross-stream check.
 
 ## Draft planner
 
@@ -96,3 +100,29 @@ Small facecams are cropped before resizing. For slight openings, both inner and 
 Open **Streamer voice** on a clip with a known channel. Play it, mark the start of 7–30 seconds of clear solo speech you have permission to use, then save. Use the same panel to replace or remove the channel profile. Cutline stores one normalized speaker vector under `.models/voices-v1/` using a hashed platform and creator key. No extra audio is saved. Removing the clip does not remove its voice profile.
 
 Future live sections with captions enabled reuse the speaker embeddings. Moderate matches require mouth movement. Two consecutive strong matches can cover a hidden mouth. Competing voices and speaker changes veto uncertain words. Profile matching applies to single-voice sections too. When nothing matches, video still exports with original audio and a review flag. Translation from the mixed audio is disabled in this mode. A profile can match the wrong person or miss speech, especially when the sample includes background voices. Remove it to return to ordinary multi-speaker filtering.
+
+### Subtitle review and voice updates
+
+Cutline checks short Hindi speech regions for missing or low-confidence words. It can retry one region with surrounding audio and a noise estimate from nearby pauses. It also corrects common Roman Hindi spellings and gaming vocabulary. Noisy clips may take longer.
+
+To refine a saved profile, choose **Streamer voice**, select 7–30 seconds of clear solo speech and choose **Add verified speech**. A matching sample contributes 25% to the updated profile before normalization. A mismatch leaves the original unchanged. Cutline does not learn from unverified team chat.
+
+### Phase 13.1 optional speech models
+
+Run `python setup_bilingual.py` from the project folder for the optional model files (about 1.6 GB). The installer verifies pinned SHA-256 checksums. Restart the studio after installation. In **Creator preferences → Speech recognition**, choose **Hinglish Prime (experimental)** to try the dedicated [Hinglish model](https://huggingface.co/Hub84/faster-whisper-hinglish-prime). Automatic detection keeps the multilingual recognizer. Models share a GPU slot, so changing modes can add loading time.
+
+For live Hindi / Hinglish or Prime jobs with a saved voice, the optional [SepFormer model](https://huggingface.co/dellusional/sepformer-wsj02mix-int8-onnx) checks up to two ambiguous intervals per section. It separates two signals at 8 kHz and compares both to the enrolled speaker. Only a strong match with a clear lead changes the recognition input. Uncertain words can still be withheld. The MP4 soundtrack stays untouched. This requires the voice setup described above.
+
+Roman Hindi corrections use nearby words and sentence breaks. A targeted weak-speech retry now consumes the retry budget for that window so a general gap pass cannot repeat it. Switching recognition modes does not change existing clips.
+
+## Processing modes
+
+Choose **Processing** beside Layout. The choice persists across restarts and applies studio-wide as new processing steps start.
+
+- **Auto** overlaps analysis on PCs with at least six logical processors and allows live prefetch.
+- **Background** lowers export priority on Windows and reduces simultaneous analysis and download work.
+- **Low power** also reduces facecam preview width to at most 720 pixels and releases idle models after a minute instead of ten. Small faces may be harder to find. Power savings depend on hardware.
+
+Recording exports try NVIDIA encoding with at least 512 MiB free on the first NVIDIA adapter. Encoder failure triggers CPU fallback and a two-minute cooldown. The dashboard shows the last successful encoder. New speech models use CPU below 1,400 MiB reported free. Memory checks are cached for 15 seconds.
+
+Space estimates include a 1 GiB reserve. They cover the current track download or export step and depend on available metadata. At startup Cutline removes marked scratch directories older than 24 hours from work. Durable captures are excluded.
