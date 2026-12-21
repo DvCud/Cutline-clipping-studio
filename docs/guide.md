@@ -158,3 +158,7 @@ Cutline reuses speech-activity timings when reviewing a live window. On sparse H
 With no detected camera and no voice profile, Cutline can estimate the foreground voice from multiple consistently louder turns. This requires at least five seconds of speech and a 5 dB lead in median turn level. Detected overlaps and uncertain words are withheld. A louder participant can still be mistaken for the streamer. These clips carry an **Estimated foreground voice** label and a review flag. Voice profiles and visible facecams retain their existing checks.
 
 The live picker can skip brief chatter followed by a long wait, favors complete reactions and rejects weak dialogue. Background capture continues during analysis. In Auto, prefetching the next section during export requires six logical processors and at least 768 MiB of free GPU memory when available. Model changes invalidate the cached memory reading.
+
+## Light and dark mode
+
+Use the moon or sun in the dashboard header to switch themes. Cutline follows your device setting until you choose a theme. Your browser remembers the choice locally when storage is available.

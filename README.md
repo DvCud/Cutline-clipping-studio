@@ -21,6 +21,12 @@
 
 **From link to edited copy.** Watch a clip land in the library, then see how to shorten it without changing the original. This recording uses the real dashboard with sample footage and simulated processing progress. The trim and export run in Cutline.
 
+## Light and dark mode
+
+Select the **moon** in the top-right corner for dark mode or the **sun** to return to light mode. The change applies immediately across the dashboard, clip library, editor and dialogs.
+
+Cutline follows your device theme until you choose one. Your browser [remembers your preference locally](docs/guide.md#light-and-dark-mode) when storage is available.
+
 ## What's new in Phases 22–24
 
 | Phase | What changes in your clips |
@@ -256,6 +262,7 @@ After the launcher has installed dependencies, run the checks from the repositor
 python -m unittest discover
 node tests/bulk_controls.cjs
 node tests/creator_controls.cjs
+node tests/theme_controls.cjs
 python smoke.py
 ```
 
