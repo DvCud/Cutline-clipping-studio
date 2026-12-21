@@ -7,10 +7,19 @@
 
 <p align="center">
   <a href="https://github.com/DvCud/Cutline-clipping-studio/archive/refs/heads/main.zip"><strong>↓ Download for Windows</strong></a>
+  &nbsp; · &nbsp; <a href="#see-cutline-in-action">Demo</a>
   &nbsp; · &nbsp; <a href="#quick-start">Quick start</a>
   &nbsp; · &nbsp; <a href="#streamer-voice">Streamer voice</a>
   &nbsp; · &nbsp; <a href="docs/guide.md">Field guide</a>
 </p>
+
+## See Cutline in action
+
+<p align="center">
+  <a href="docs/demo.gif"><img src="docs/demo.gif" width="680" alt="Cutline dashboard demo showing a sample link, one clip with subtitles off, processing progress, the clip library and a trim from 24 to 16.8 seconds."></a>
+</p>
+
+**From link to edited copy.** Watch a clip land in the library, then see how to shorten it without changing the original. This recording uses the real dashboard with sample footage and simulated processing progress. The trim and export run in Cutline.
 
 ## What are you clipping?
 
@@ -43,6 +52,10 @@ cd Cutline-clipping-studio
 </details>
 
 The launcher installs dependencies and face-tracking assets. The first transcription may download a speech model. Local clipping needs no paid AI key or Postiz account. Use media you have permission to process.
+
+### Inside the dashboard
+
+[![Cutline home screen with the link field, clip count, subtitle switch, layout picker and automatic channel monitoring](docs/dashboard.png)](docs/dashboard.png)
 
 ## How it works
 
@@ -94,6 +107,12 @@ Cutline stores a speaker vector under `.models/voices-v1/` without saving extra 
 > Voice matching is experimental. Overlapping speech and small facecams can cause missed words or false matches. If Cutline cannot verify a speaker, the export may have no captions. Filtered clips skip the separate English translation because it would include other voices.
 
 ## Finish in the studio
+
+| Clip library | Trim and reframe |
+| :---: | :---: |
+| [![Sample clip folders and vertical previews with scores and editing controls](docs/library.png)](docs/library.png) | [![Cutline editor with the end set to 16.8 seconds, zoom and positioning controls](docs/editor.png)](docs/editor.png) |
+
+Select a screenshot to open it at full size.
 
 | Task | Dashboard controls |
 | :--- | :--- |
