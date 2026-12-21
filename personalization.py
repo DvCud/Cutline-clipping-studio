@@ -96,6 +96,12 @@ def for_job(db, catalog, identity, source):
     return profile(db,catalog,identity,legacy,fallback)
 
 
+# Technical skips should not teach the ranker to avoid the subject.
+SKIP_TARGETS={'captions':(), 'speaker':(), 'layout':(),
+              'ending':('ending','payoff'), 'slow':('speech','coverage'),
+              'long':('short',)}
+
+
 def profile(db, catalog, identity, legacy=None, settings_key=None):
     prefs = {**DEFAULT, **db.get('creator:'+(settings_key or identity),{})} if db else DEFAULT.copy()
     votes, weights = Counter(), Counter()
@@ -104,6 +110,10 @@ def profile(db, catalog, identity, legacy=None, settings_key=None):
         if vote not in VOTES or key(meta) not in (identity,legacy):
             continue
         votes[vote] += 1
+        reason=meta.get('skipReason')
+        if vote=='skip' and reason in SKIP_TARGETS:
+            weights.update('prefer_'+t for t in SKIP_TARGETS[reason])
+            continue
         for trait in describe(meta)['traits']:
             weights[trait] += VOTES[vote]
     # Shrink sparse evidence and bound the effect of repeated similar votes.
@@ -121,6 +131,8 @@ def bonus(prefs, lines, seconds, assessment=None):
     learned = sum(prefs.get('weights',{}).get(t,0) *
                   (1 if t in ('reaction','question','story','payoff','gaming','humor','insight','debate') else .15)
                   for t in traits)
+    learned+=sum(prefs.get('weights',{}).get('prefer_'+t,0)*.75
+                 for t in ('short','ending','coverage','speech') if t in traits)
     focus = .85 if prefs.get('focus') in traits else 0
     return focus + max(-.8,min(.8,learned*.48)) + ((h['score'] or 0)-55)/110
 
@@ -134,6 +146,10 @@ def update(root, data, feedback):
         identity = key(meta)
         if feedback:
             vote = data['vote']
+            reason=data.get('reason','')
+            if reason and (vote!='skip' or reason not in SKIP_TARGETS):raise ValueError
+            if reason:meta['skipReason']=reason
+            else:meta.pop('skipReason',None)
             if vote == '':
                 meta.pop('feedback',None)
             elif vote in VOTES:

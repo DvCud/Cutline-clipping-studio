@@ -13,7 +13,7 @@ os.environ.update(HF_HOME=str(ROOT/'.models'), HF_HUB_DISABLE_XET='1')
 import numpy as np
 import imageio_ffmpeg, requests
 from topics import boundaries
-import performance, durable, coverage_check, postiz_link, studio, signals, library, recording, captions, speech_engine, framing, base64
+import export_check, performance, durable, coverage_check, postiz_link, studio, signals, library, recording, captions, speech_engine, framing, base64
 import moment_quality, voice_profile, dialogue, quality_gate, personalization, kick_replay, workflow, highlights, monitor
 from functools import wraps
 from concurrent.futures import ThreadPoolExecutor
@@ -355,6 +355,9 @@ def render(path,a,b,lines,dest,live=False,job=None,source_words=None):
             ff('-threads',str(performance.threads()),*args,'-filter_complex_threads',str(performance.threads()),'-filter_complex',video,'-map','[out]','-map',f'{len(inputs)-1}:a:0','-t',str(b-a),
                '-af',audio_filter,'-ar','48000','-c:a','aac',
                *codec,'-pix_fmt','yuv420p','-movflags','+faststart',tmp,*extra)
+            with workflow.step('verify_export'):
+                export_check.verify(tmp,b-a)
+                if keep:export_check.verify(clean,b-a,audio=False)
         hardware=False
         if performance.nvenc(live):
             try:
@@ -1139,6 +1142,7 @@ def run_job(url,j,info=None):
                 if not j.get('stop'):
                     j['note']=('No accessible audio and video tracks. Check availability or sign-in requirements.'
                                if 'track' in j['stage'] else 'Processing failed ('+type(e).__name__+').')
+                    if isinstance(e,export_check.InvalidExport):j["note"]="Export failed audio or video checks. Retry this source."
                     if isinstance(e,performance.LowSpace):j["note"]=str(e)
     finally:
         signals.end_chat()

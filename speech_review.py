@@ -13,6 +13,11 @@ GAME={'hedshot':'headshot','hedashot':'headshot','klach':'clutch','reelod':'relo
       'hp':'HP','mvp':'MVP','ads':'ADS','bgmi':'BGMI','pubg':'PUBG'}
 
 
+PAIRS={('head','shot'):'headshot',('cross','hair'):'crosshair',
+       ('re','peek'):'repeek',('re','load'):'reload',('aim','bot'):'aimbot',
+       ('mouse','pad'):'mousepad',('wall','bang'):'wallbang'}
+
+
 def polish(words,title):
     import gaming_speech
     game=gaming_speech.GAMES.search(title or '')
@@ -20,6 +25,12 @@ def polish(words,title):
     out=[]
     for i,(a,b,w) in enumerate(words):
         k=keys[i]
+        if game and i and out and -.05<=a-words[i-1][1]<=.18:
+            merged=PAIRS.get((keys[i-1],k))
+            if merged and out[-1][2].isalnum() and re.fullmatch(r'[a-zA-Z]+[,.!?]*',w):
+                start,_,_=out.pop()
+                out.append((start,b,re.sub('[a-zA-Z]+',merged,w,count=1)))
+                continue
         change=ROMAN.get(k)
         if game:change=GAME.get(k,change)
         if k=='bar' and i and keys[i-1] in ('ek','do','teen','har','kitni'):change='baar'

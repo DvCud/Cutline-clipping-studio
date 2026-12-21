@@ -160,8 +160,10 @@ def edit(root,data,ff):
                 with library.lock: library.pending_exports.add(dest.name)
                 vf=f'crop=trunc(iw/{zoom}/2)*2:trunc(ih/{zoom}/2)*2:(iw-ow)*{x}:(ih-oh)*{y},scale=720:1280,setsar=1'
                 ff('-ss',str(a),'-i',p,'-t',str(b-a),'-vf',vf,'-c:v','libx264','-preset','veryfast','-crf','19','-c:a','aac','-movflags','+faststart',tmp)
+                import export_check
+                export_check.verify(tmp,b-a)
                 m=library.read_meta(p)
-                for k in ('social','run','master','review','checks','highlight','momentSignature','feedback','captionConfidence','reactionBonus','reactionPeaks','speakerTurns'): m.pop(k,None)
+                for k in ('social','run','master','review','checks','highlight','momentSignature','feedback','skipReason','captionConfidence','reactionBonus','reactionPeaks','speakerTurns'): m.pop(k,None)
                 excerpt=retime(p.with_suffix('.srt'),dest.with_suffix('.srt'),a,b)
                 english=retime(p.with_suffix('.en.vtt'),dest.with_suffix('.en.vtt'),a,b)
                 m.update(start=source_span(m,a,b),duration=round(b-a,2),
@@ -237,6 +239,8 @@ def caption_data(root,data,ff):
             margin=57 if m.get('layout')=='Full frame' else 32
             vf=f"subtitles={srt.relative_to(root.parent).as_posix()}:force_style='FontName=Arial,FontSize=13,Bold=1,Outline=1,MarginV={margin}'"
             ff('-i',master,'-i',p,'-map','0:v','-map','1:a','-vf',vf,'-c:v','libx264','-preset','veryfast','-crf','19','-c:a','copy','-movflags','+faststart',dest)
+            import export_check
+            export_check.verify(dest,duration)
             dest.with_suffix('.words.json').write_text(json.dumps(timed),'utf8')
             m.pop('highlight',None)
             m.pop('captionConfidence',None)

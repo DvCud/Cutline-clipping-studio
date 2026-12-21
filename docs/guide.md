@@ -126,3 +126,11 @@ Choose **Processing** beside Layout. The choice persists across restarts and app
 Recording exports try NVIDIA encoding with at least 512 MiB free on the first NVIDIA adapter. Encoder failure triggers CPU fallback and a two-minute cooldown. The dashboard shows the last successful encoder. New speech models use CPU below 1,400 MiB reported free. Memory checks are cached for 15 seconds.
 
 Space estimates include a 1 GiB reserve. They cover the current track download or export step and depend on available metadata. At startup Cutline removes marked scratch directories older than 24 hours from work. Durable captures are excluded.
+
+## Export checks and creator feedback
+
+Cutline checks new vertical exports, clean masters, trims, splits and caption edits before replacing the destination. It scans packet timestamps and corruption flags, checks for 720 by 1280 video, and decodes the beginning of each required track. Clean masters are video-only. This quick check does not decode every frame or judge subtitle accuracy.
+
+On profiled live streams, words outside detected turns and turns with repeated negative voice matches are withheld. This may omit real speech when the speaker detector misses a turn. Hinglish gaming captions join closely timed terms such as headshot and crosshair.
+
+After **Skip**, choose an optional reason. Caption errors, wrong speaker and poor framing count as skips without penalizing the subject. Too long favors shorter clips, too slow favors denser speech and coverage, and incomplete ending favors finished thoughts and payoffs. Changes apply to future jobs for that creator when learning is enabled. Clicking Skip again clears the rating and reason.

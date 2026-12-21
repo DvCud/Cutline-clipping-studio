@@ -90,9 +90,18 @@ def manage(path,key,data,ff,regions):
 def filter_words(words,scores,turns,uncertain,active):
     """Strong consecutive matches can bridge a hidden mouth, never a voice clash."""
     result=[]
+    # A sliding voice window may straddle a short teammate reply. Veto
+    # turns with repeated negative evidence before evaluating individual words.
+    excluded=[]
+    for start,end,_ in turns:
+        inside=[s for t,s in scores if start+.15<=t<=end-.15]
+        if len(inside)>=2 and max(inside)<.28:
+            excluded.append((start,end))
     solo=not turns and len(scores)>=4 and sum(s>=.5 for _,s in scores)>=len(scores)*.6
     for word in words:
         a,b,_=word
+        if b<=a or any(x<b and y>a for x,y in excluded):continue
+        if turns and not any(x<=(a+b)/2<y for x,y,_ in turns):continue
         if any(x<b and y>a for x,y in uncertain):continue
         if len({k for x,y,k in turns if x<b and y>a})>1:continue
         mid=(a+b)/2

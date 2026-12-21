@@ -30,11 +30,15 @@ vm.runInNewContext(script.slice(script.indexOf('let favoritesOnly='),script.inde
  assert(!visible)
  assert.deepEqual(requests[1],['profile',{file,settings:{language:'hi',focus:'reaction',seconds:24,layout:'bl',learn:false}}])
  const buttons=['skip','keep','favorite'].map(value=>({value,setAttribute(k,v){this[k]=v}}))
- const box={querySelectorAll:()=>buttons}
+ const why={}
+ const box={querySelectorAll:()=>buttons,querySelector:()=>why}
  await env.rate(file,'favorite',box)
  assert(buttons[2]['aria-pressed'])
  await env.rate(file,'',box)
  assert(buttons.every(b=>!b['aria-pressed']&&!b.disabled))
- assert.equal(refreshes,2)
+ await env.rate(file,'skip',box,'speaker')
+ assert.deepEqual(requests.at(-1),['feedback',{file,vote:'skip',reason:'speaker'}])
+ assert(!why.disabled)
+ assert.equal(refreshes,3)
  console.log('Creator controls passed')
 })().catch(e=>{console.error(e);process.exitCode=1})

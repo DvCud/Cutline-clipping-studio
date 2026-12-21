@@ -82,7 +82,8 @@ dialog input[type=range]{accent-color:#28744f;padding:0}
 #moreSources,#moreClips{margin:12px auto}
 #bulk small{overflow-wrap:anywhere}
 #grid article .correct{width:100%;margin-top:8px}
-.ratings{display:flex;gap:5px;margin:9px 0}
+.ratings{display:flex;flex-wrap:wrap;gap:5px;margin:9px 0}
+.ratings select{width:100%;padding:7px;font-size:13px}
 .ratings button{flex:1;padding:8px 3px;font-size:13px}
 .ratings button[aria-pressed=true],#favorites[aria-pressed=true]{background:#18382c;color:#d0ff91}
 #grid .grade{margin-top:12px;padding:10px 12px;background:#f1f6ed;border-radius:10px;color:#244932;font-size:13px}
@@ -738,16 +739,18 @@ prefForm.onsubmit=async e=>{
   notice('Preferences saved for future jobs.')
  }catch{$('#prefError').textContent='Could not save. Please try again.'}
 }
-async function rate(file,vote,box){
+async function rate(file,vote,box,reason=''){
+ const why=box.querySelector('select')
+ why.disabled=true
  const buttons=box.querySelectorAll('button')
  buttons.forEach(b=>b.disabled=true)
  try{
-  const r=await post('feedback',JSON.stringify({file,vote}))
+  const r=await post('feedback',JSON.stringify({file,vote,reason}))
   if(!r.ok)throw Error()
   buttons.forEach(b=>b.setAttribute('aria-pressed',vote===b.value))
   last='';refresh()
- }catch{notice('Rating unavailable. The clip may be busy.')}
- finally{buttons.forEach(b=>b.disabled=false)}
+ }catch{why.value=why.dataset.saved||'';notice('Rating unavailable. The clip may be busy.')}
+ finally{why.disabled=false;buttons.forEach(b=>b.disabled=false)}
 }
 function setupRating(card,file){
  const grade=document.createElement('details')
@@ -762,6 +765,14 @@ function setupRating(card,file){
   b.onclick=()=>rate(file,b.getAttribute('aria-pressed')==='true'?'':value,box)
   box.append(b)
  }
+ const why=document.createElement('select')
+ why.hidden=true
+ why.setAttribute('aria-label','Why skip this clip?')
+ for(const [value,label] of Object.entries({'':'Why skip? (optional)',slow:'Too slow',long:'Too long',ending:'Incomplete ending',captions:'Caption errors',speaker:'Wrong speaker',layout:'Poor framing'})){
+  why.add(new Option(label,value))
+ }
+ why.onchange=()=>rate(file,'skip',box,why.value)
+ box.append(why)
  const creator=document.createElement('button')
  creator.className='creator'
  creator.textContent='Creator preferences'
@@ -1009,6 +1020,9 @@ async function refresh(){
    if(c.agreement)a.querySelector('.grade div').append(' Transcript agreement · '+c.agreement+'%.')
    a.querySelector('.grade div').append(' Caption confidence is an estimate. '+c.reasons.join(' · ')+(m.reactionBonus?' · Facecam motion contributed to ranking.':''))
   }
+  const why=a.querySelector('.ratings select')
+  why.hidden=m.feedback!=='skip'
+  why.value=why.dataset.saved=m.skipReason||''
   a.querySelectorAll('.ratings button').forEach(b=>b.setAttribute('aria-pressed',m.feedback===b.value))
   a.querySelector('strong').textContent=(m.edited?'Edited · ':'')+title
   a.querySelector('small').textContent=(m.start==null?'Offset unknown':(m.kind==='Live'?'From capture start · ':'')+clock(m.start)+' – '+clock(m.sourceEnd??(m.start+m.duration)))+' · '+(m.duration||'?')+'s'

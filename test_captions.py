@@ -18,7 +18,7 @@ class Captions(unittest.TestCase):
             model.transcribe.side_effect=[([segment],None),([segment],None)]
             lines=app.speech(app.np.zeros(32000),{})
             self.assertEqual(model.transcribe.call_args.kwargs['language'],'hi')
-        with tempfile.TemporaryDirectory() as folder, patch.object(app,'ff') as ff:
+        with tempfile.TemporaryDirectory() as folder, patch.object(app,'ff') as ff, patch.object(app.export_check,'verify'):
             dest=Path(folder)/'screenshot-test.mp4'
             def check(*args):
                 srt=Path(dest.stem+'.srt').read_text(encoding='utf8')

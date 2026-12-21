@@ -32,6 +32,18 @@ class Memory(unittest.TestCase):
     def vote(self,v):
         prefs.update(self.root,dict(**self.file,vote=v),True)
 
+    def test_skip_reason(self):
+        def skip(reason):
+            prefs.update(self.root,dict(**self.file,vote='skip',reason=reason),True)
+            return self.read()
+        self.assertFalse(skip('speaker')['weights'])
+        with self.assertRaises(ValueError):skip('nonsense')
+        learned=skip('long')
+        words=[(0,1,'Hello')]
+        self.assertGreater(prefs.bonus(learned,words,20),prefs.bonus(learned,words,40))
+        self.vote('keep')
+        self.assertNotIn('skipReason',library.read_meta(self.path))
+
     def test_reversible_vote(self):
         self.vote('favorite')
         before = self.read()
