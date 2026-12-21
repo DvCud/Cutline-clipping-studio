@@ -1,132 +1,64 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500" width="1200" height="500" role="img" aria-labelledby="title desc">
-<title id="title">Cutline — Long stream. Short highlights.</title>
-<desc id="desc">A highlighted section of a stream waveform becomes a captioned vertical clip.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="480" viewBox="0 0 1200 480" role="img" aria-labelledby="title desc">
+<title id="title">Cutline • Long stream. Short highlights.</title>
+<desc id="desc">A vertical selection frames a winding river at sunset. A lime range on the editing timeline marks a short highlight.</desc>
 <defs>
- <linearGradient id="back" x2="1" y2="1"><stop stop-color="#102620"/><stop offset="1" stop-color="#153b30"/></linearGradient>
- <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#6fc7bc"/><stop offset="1" stop-color="#fff5c1"/></linearGradient>
- <clipPath id="screen"><rect x="859" y="54" width="226" height="392" rx="22"/></clipPath>
- <pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.4" fill="#89b890" opacity=".29"/></pattern>
+  <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#9078cb"/><stop offset=".45" stop-color="#ff9579"/><stop offset=".72" stop-color="#ffcf83"/><stop offset="1" stop-color="#ffc682"/></linearGradient>
+  <linearGradient id="water" x2="0" y2="1"><stop stop-color="#ffe89a"/><stop offset=".55" stop-color="#ff9874"/><stop offset="1" stop-color="#c28fea"/></linearGradient>
+  <pattern id="grid" width="44" height="44" patternUnits="userSpaceOnUse"><path d="M0 44V0H44" stroke="#20453b" fill="none" stroke-width="1.5"/></pattern>
+  <pattern id="ticks" width="25" height="16" patternUnits="userSpaceOnUse"><path d="M1 0V9" stroke="#65857a" stroke-width="2"/></pattern>
+  <path id="pine" d="M0 0l-6 18h3l-7 14h5l-9 17h12v7h4v-7h12L5 32h5L3 18h3Z"/>
+  <clipPath id="wide"><rect x="568" y="94" width="578" height="294" rx="19"/></clipPath>
+  <clipPath id="tall"><rect x="747" y="37" width="232" height="406" rx="20"/></clipPath>
+  <g id="scene">
+    <rect x="565" y="30" width="590" height="420" fill="url(#sky)"/>
+    <circle cx="863" cy="171" r="90" fill="#ffd287" opacity=".24"/>
+    <circle cx="863" cy="171" r="67" fill="#fff2b6"/>
+    <path fill="#ffe6ad" opacity=".7" d="M582 151l180-7 44 7zm307-22 92-6 81 6zm-146-21 83-4 12 4z"/>
+    <path fill="#ae6181" d="M565 163l87-36 66 49 19-10 54 32 19-4 45 29 59-37 28 9 35-36 55 27 56-39 67 33v120H565Z"/>
+    <path fill="#694775" d="M565 144l103 38 36-4 54 26 31 3 74 32 46-18 33-5 58-23 14 1 82-25 59 6v135H565Z"/>
+    <path fill="#423961" d="M565 175l76 23 45-2 67 31 52 9 47 19 44-9 20-10 64-11 99-28 76 16v116H565Z"/>
+    <path fill="#272e49" d="M565 214l138 34 125 13 41 1 55-5 114-25 117-5v224H565Z"/>
+    <path fill="url(#water)" d="M831 260h64c-88 17 102 13-24 45-66 18-31 20 41 36 52 12 91 55-19 110H712c264-106 4-74 90-135 32-22 130-36 49-40-25-1-29-7 12-13Z"/>
+    <path fill="#162737" d="M565 250l112 11 82 16 77 12-87 35-92 27-92 7zm590-12-112 12-88 34-69 37 87 14 182 36z"/>
+    <g fill="#10232b">
+      <use xlink:href="#pine" transform="translate(580 212) scale(2.1)"/>
+      <use xlink:href="#pine" transform="translate(616 245) scale(1.3)"/>
+      <use xlink:href="#pine" transform="translate(638 183) scale(2.8)"/>
+      <use xlink:href="#pine" transform="translate(674 244) scale(1.5)"/>
+      <use xlink:href="#pine" transform="translate(708 216) scale(2.7)"/>
+      <use xlink:href="#pine" transform="translate(728 187) scale(3.2)"/>
+      <use xlink:href="#pine" transform="translate(754 248) scale(1.6)"/>
+      <use xlink:href="#pine" transform="translate(771 265) scale(1.1)"/>
+      <use xlink:href="#pine" transform="translate(936 259) scale(1.7)"/>
+      <use xlink:href="#pine" transform="translate(953 222) scale(2.3)"/>
+      <use xlink:href="#pine" transform="translate(971 181) scale(3.2)"/>
+      <use xlink:href="#pine" transform="translate(996 234) scale(1.8)"/>
+      <use xlink:href="#pine" transform="translate(1037 200) scale(2)"/>
+      <use xlink:href="#pine" transform="translate(1060 166) scale(2.8)"/>
+      <use xlink:href="#pine" transform="translate(1100 229) scale(1.9)"/>
+      <use xlink:href="#pine" transform="translate(1120 200) scale(2.6)"/>
+    </g>
+    <path fill="#0d2028" d="M565 273l173 22 62 90-28 66H565zm590 0-197 24-26 51 47 103h176Z"/>
+    <path d="M833 155l9 3 8-6m12-12 6 3 6-5m9 24 9 4 8-7" fill="none" stroke="#4a3752" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
 </defs>
-<rect width="1200" height="500" rx="28" fill="url(#back)"/>
-<path fill="url(#dots)" d="M720 0h450q30 0 30 30v440q0 30-30 30H720Z"/>
-<g font-family="Segoe UI,Arial,sans-serif">
-<path d="M82 60h13L82 96H69zm20 0h13l-13 36H89z" fill="#c1fa78"/>
-<text x="127" y="91" font-size="36" letter-spacing="-1.5" font-weight="700" fill="#fff">Cutline</text>
-<g font-size="79" font-weight="800" letter-spacing="-3">
-<text x="65" y="201" fill="#fff">Long stream.</text>
-<text x="65" y="289" fill="#c1fa78">Short highlights.</text>
+<rect width="1200" height="480" rx="28" fill="#0c221d"/>
+<path d="M510 0h655q35 0 35 35v410q0 35-35 35H510Z" fill="url(#grid)"/>
+<g font-family="Arial, sans-serif" font-weight="bold">
+  <path fill="#c1fc77" d="M60 89l14-36h15L75 89zm22 0 14-36h15L97 89z"/>
+  <text x="126" y="79" font-size="17" letter-spacing="3" fill="#cae3d8">CLIPPING STUDIO</text>
+  <text x="52" y="219" font-size="126" letter-spacing="-8" fill="#f9faf3">Cutline</text>
+  <text x="60" y="287" fill="#f9faf3" font-size="40" letter-spacing="-1">Long stream. <tspan x="60" dy="47" fill="#c1fc77">Short highlights.</tspan></text>
+  <rect x="60" y="375" width="393" height="14" fill="url(#ticks)"/>
+  <rect x="60" y="394" width="393" height="23" rx="5" fill="#294a40"/>
+  <rect x="219" y="393" width="101" height="25" rx="4" fill="#c1fc77"/>
+  <path d="M260 371h16l-8 10zM268 378v49" fill="#fff" stroke="#fff" stroke-width="2"/>
+  <g clip-path="url(#wide)"><use xlink:href="#scene"/><rect x="566" y="90" width="589" height="303" fill="#0b201d" opacity=".47"/></g>
+  <g clip-path="url(#tall)"><use xlink:href="#scene"/></g>
+  <rect x="747" y="37" width="232" height="406" rx="20" fill="none" stroke="#c1fc77" stroke-width="5"/>
+  <rect x="764" y="55" width="74" height="30" rx="8" fill="#102620"/>
+  <text x="801" y="76" text-anchor="middle" font-size="17" fill="#c1fc77">9 : 16</text>
+  <rect x="835" y="367" width="56" height="56" rx="28" fill="#c1fc77"/>
+  <path fill="#102620" d="M856 383v24l20-12z"/>
 </g>
-<rect x="345" y="330" width="159" height="108" rx="9" fill="#c1fa78" fill-opacity=".08" stroke="#c1fa78" stroke-width="2"/>
-<rect x="72" y="375.5" width="4" height="17" rx="2" fill="#548579"/>
-<rect x="79" y="363" width="4" height="42" rx="2" fill="#548579"/>
-<rect x="86" y="374" width="4" height="20" rx="2" fill="#548579"/>
-<rect x="93" y="367.5" width="4" height="33" rx="2" fill="#548579"/>
-<rect x="100" y="371" width="4" height="26" rx="2" fill="#548579"/>
-<rect x="107" y="372" width="4" height="24" rx="2" fill="#548579"/>
-<rect x="114" y="364" width="4" height="40" rx="2" fill="#548579"/>
-<rect x="121" y="372.5" width="4" height="23" rx="2" fill="#548579"/>
-<rect x="128" y="350.5" width="4" height="67" rx="2" fill="#548579"/>
-<rect x="135" y="370" width="4" height="28" rx="2" fill="#548579"/>
-<rect x="142" y="345" width="4" height="78" rx="2" fill="#548579"/>
-<rect x="149" y="363.5" width="4" height="41" rx="2" fill="#548579"/>
-<rect x="156" y="358" width="4" height="52" rx="2" fill="#548579"/>
-<rect x="163" y="363" width="4" height="42" rx="2" fill="#548579"/>
-<rect x="170" y="373" width="4" height="22" rx="2" fill="#548579"/>
-<rect x="177" y="369.5" width="4" height="29" rx="2" fill="#548579"/>
-<rect x="184" y="378" width="4" height="12" rx="2" fill="#548579"/>
-<rect x="191" y="373.5" width="4" height="21" rx="2" fill="#548579"/>
-<rect x="198" y="378.5" width="4" height="11" rx="2" fill="#548579"/>
-<rect x="205" y="375" width="4" height="18" rx="2" fill="#548579"/>
-<rect x="212" y="377" width="4" height="14" rx="2" fill="#548579"/>
-<rect x="219" y="376.5" width="4" height="15" rx="2" fill="#548579"/>
-<rect x="226" y="375.5" width="4" height="17" rx="2" fill="#548579"/>
-<rect x="233" y="378" width="4" height="12" rx="2" fill="#548579"/>
-<rect x="240" y="373" width="4" height="22" rx="2" fill="#548579"/>
-<rect x="247" y="378" width="4" height="12" rx="2" fill="#548579"/>
-<rect x="254" y="367.5" width="4" height="33" rx="2" fill="#548579"/>
-<rect x="261" y="373" width="4" height="22" rx="2" fill="#548579"/>
-<rect x="268" y="358.5" width="4" height="51" rx="2" fill="#548579"/>
-<rect x="275" y="357" width="4" height="54" rx="2" fill="#548579"/>
-<rect x="282" y="358" width="4" height="52" rx="2" fill="#548579"/>
-<rect x="289" y="339.5" width="4" height="89" rx="2" fill="#548579"/>
-<rect x="296" y="366" width="4" height="36" rx="2" fill="#548579"/>
-<rect x="303" y="341" width="4" height="86" rx="2" fill="#548579"/>
-<rect x="310" y="370.5" width="4" height="27" rx="2" fill="#548579"/>
-<rect x="317" y="356" width="4" height="56" rx="2" fill="#548579"/>
-<rect x="324" y="370.5" width="4" height="27" rx="2" fill="#548579"/>
-<rect x="331" y="368" width="4" height="32" rx="2" fill="#548579"/>
-<rect x="338" y="369" width="4" height="30" rx="2" fill="#548579"/>
-<rect x="345" y="374.5" width="4" height="19" rx="2" fill="#c1fa78"/>
-<rect x="352" y="369" width="4" height="30" rx="2" fill="#c1fa78"/>
-<rect x="359" y="377.5" width="4" height="13" rx="2" fill="#c1fa78"/>
-<rect x="366" y="371.5" width="4" height="25" rx="2" fill="#c1fa78"/>
-<rect x="373" y="378" width="4" height="12" rx="2" fill="#c1fa78"/>
-<rect x="380" y="374" width="4" height="20" rx="2" fill="#c1fa78"/>
-<rect x="387" y="376" width="4" height="16" rx="2" fill="#c1fa78"/>
-<rect x="394" y="374.5" width="4" height="19" rx="2" fill="#c1fa78"/>
-<rect x="401" y="369" width="4" height="30" rx="2" fill="#c1fa78"/>
-<rect x="408" y="373" width="4" height="22" rx="2" fill="#c1fa78"/>
-<rect x="415" y="353.5" width="4" height="61" rx="2" fill="#c1fa78"/>
-<rect x="422" y="370.5" width="4" height="27" rx="2" fill="#c1fa78"/>
-<rect x="429" y="344.5" width="4" height="79" rx="2" fill="#c1fa78"/>
-<rect x="436" y="365.5" width="4" height="37" rx="2" fill="#c1fa78"/>
-<rect x="443" y="356" width="4" height="56" rx="2" fill="#c1fa78"/>
-<rect x="450" y="364.5" width="4" height="39" rx="2" fill="#c1fa78"/>
-<rect x="457" y="371.5" width="4" height="25" rx="2" fill="#c1fa78"/>
-<rect x="464" y="369.5" width="4" height="29" rx="2" fill="#c1fa78"/>
-<rect x="471" y="378" width="4" height="12" rx="2" fill="#c1fa78"/>
-<rect x="478" y="373" width="4" height="22" rx="2" fill="#c1fa78"/>
-<rect x="485" y="378.5" width="4" height="11" rx="2" fill="#c1fa78"/>
-<rect x="492" y="373.5" width="4" height="21" rx="2" fill="#c1fa78"/>
-<rect x="499" y="376.5" width="4" height="15" rx="2" fill="#c1fa78"/>
-<rect x="506" y="374" width="4" height="20" rx="2" fill="#548579"/>
-<rect x="513" y="372.5" width="4" height="23" rx="2" fill="#548579"/>
-<rect x="520" y="375" width="4" height="18" rx="2" fill="#548579"/>
-<rect x="527" y="366.5" width="4" height="35" rx="2" fill="#548579"/>
-<rect x="534" y="375.5" width="4" height="17" rx="2" fill="#548579"/>
-<rect x="541" y="358.5" width="4" height="51" rx="2" fill="#548579"/>
-<rect x="548" y="370.5" width="4" height="27" rx="2" fill="#548579"/>
-<rect x="555" y="350.5" width="4" height="67" rx="2" fill="#548579"/>
-<rect x="562" y="356.5" width="4" height="55" rx="2" fill="#548579"/>
-<rect x="569" y="353" width="4" height="62" rx="2" fill="#548579"/>
-<rect x="576" y="341.5" width="4" height="85" rx="2" fill="#548579"/>
-<rect x="583" y="365" width="4" height="38" rx="2" fill="#548579"/>
-<rect x="590" y="345.5" width="4" height="77" rx="2" fill="#548579"/>
-<rect x="597" y="373" width="4" height="22" rx="2" fill="#548579"/>
-<rect x="604" y="363" width="4" height="42" rx="2" fill="#548579"/>
-<rect x="611" y="375.5" width="4" height="17" rx="2" fill="#548579"/>
-<rect x="618" y="373.5" width="4" height="21" rx="2" fill="#548579"/>
-<rect x="625" y="375.5" width="4" height="17" rx="2" fill="#548579"/>
-<rect x="632" y="377.5" width="4" height="13" rx="2" fill="#548579"/>
-<rect x="639" y="374.5" width="4" height="19" rx="2" fill="#548579"/>
-<rect x="646" y="378.5" width="4" height="11" rx="2" fill="#548579"/>
-<rect x="653" y="374" width="4" height="20" rx="2" fill="#548579"/>
-<rect x="660" y="378.5" width="4" height="11" rx="2" fill="#548579"/>
-<rect x="667" y="374.5" width="4" height="19" rx="2" fill="#548579"/>
-<rect x="674" y="377" width="4" height="14" rx="2" fill="#548579"/>
-<rect x="681" y="374.5" width="4" height="19" rx="2" fill="#548579"/>
-<rect x="688" y="370.5" width="4" height="27" rx="2" fill="#548579"/>
-<rect x="695" y="372.5" width="4" height="23" rx="2" fill="#548579"/>
-<rect x="702" y="354.5" width="4" height="59" rx="2" fill="#548579"/>
-<rect x="709" y="370.5" width="4" height="27" rx="2" fill="#548579"/>
-<path stroke="#c1fa78" stroke-width="3" fill="none" d="M747 384h18q20 0 20-20v-96q0-18 18-18h25m-11-11 11 11-11 11"/>
-<g fill="#b5d3c5" font-family="Consolas,monospace" font-size="16" letter-spacing="2">
-<text x="70" y="461">01:12:00</text><text x="424" text-anchor="middle" y="461" fill="#c1fa78">00:36</text><text x="712" text-anchor="end" y="461">01:14:24</text></g>
-<g transform="rotate(8 972 250)"><rect x="875" y="53" width="234" height="402" rx="25" fill="#386653" stroke="#62917b"/></g>
-<rect x="852" y="47" width="240" height="406" rx="28" fill="#102620" stroke="#c1fa78" stroke-width="3"/>
-<g clip-path="url(#screen)">
-<rect x="859" y="54" width="226" height="392" fill="url(#sky)"/>
-<circle cx="1021" cy="166" r="44" fill="#fff7c9"/>
-<path fill="#598d7e" d="M850 235 909 162 984 249 1059 183 1100 225V457H850Z"/>
-<path fill="#d7efdc" d="m889 187 20-25 27 31-20-11-7 8-6-10z"/>
-<path fill="#23564b" d="M850 198 962 298 1100 207V460H850Z"/>
-<path fill="#102e26" d="m850 286 101 33 149-56v190H850Z"/>
-<rect x="875" y="74" width="88" height="29" rx="14" fill="#102620"/>
-<circle cx="891" cy="88" r="4" fill="#c1fa78"/>
-<text x="904" y="93" font-size="14" fill="#fff" font-weight="700">00:36</text>
-<circle cx="972" cy="248" r="37" fill="#102620" fill-opacity=".85" stroke="#fff" stroke-width="2"/>
-<path d="M964 233v30l23-15Z" fill="#fff"/>
-<text text-anchor="middle" font-size="24" font-weight="700" fill="#fff" x="972" y="352">Yeh dekho!</text>
-<text text-anchor="middle" font-size="22" font-weight="700" fill="#c1fa78" x="972" y="381">What a view.</text>
-<path stroke="#507e6e" stroke-width="4" d="M880 420H1064"/><path stroke="#c1fa78" stroke-width="4" d="M880 420H996"/>
-</g></g></svg>
+</svg>

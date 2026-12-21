@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="462" viewBox="0 0 1200 462" role="img" aria-labelledby="title desc">
+<title id="title">Three ways to frame a short</title>
+<desc id="desc">A gaming facecam above the action, a close crop on a podcast speaker, and a wide shot with the full picture preserved.</desc>
+<defs>
+ <clipPath id="card"><rect width="166" height="295" rx="15"/></clipPath>
+ <linearGradient id="glow" x2="0" y2="1"><stop stop-color="#483969"/><stop offset=".5" stop-color="#ff937e"/><stop offset="1" stop-color="#364560"/></linearGradient>
+ <g id="host">
+  <path fill="#193832" d="M4 164q2-56 78-56t80 56"/>
+  <rect x="68" y="84" width="31" height="40" rx="14" fill="#d37b60"/>
+  <rect x="47" y="25" width="72" height="81" rx="34" fill="#ffaf7e"/>
+  <path fill="#162c2a" d="M47 70Q23 15 70 15Q113-4 124 32L119 71 107 40Q87 56 62 46Z"/>
+  <path d="M65 65h4m27 0h4M77 84q7 6 14 0" fill="none" stroke="#172e2d" stroke-width="5" stroke-linecap="round"/>
+  <path d="M39 69V49C39-10 128-10 128 49V69" fill="none" stroke="#213435" stroke-width="7"/>
+  <rect x="31" y="52" width="18" height="35" rx="9" fill="#ceff7a"/>
+  <rect x="117" y="52" width="18" height="35" rx="9" fill="#ceff7a"/>
+ </g>
+ <g id="game">
+  <rect width="300" height="169" fill="url(#glow)"/>
+  <circle cx="150" cy="81" r="39" fill="#ffdb91"/>
+  <path d="M0 46l56 22 12-10 56 40 30 5 64-41 19 6 63-43v144H0Z" fill="#353056"/>
+  <path d="M0 104h300v65H0Z" fill="#13232c"/>
+  <path d="M136 104h28l91 65H45Z" fill="#51436d"/>
+  <path d="M131 108l-80 59m118-59 80 59" stroke="#fa9887" stroke-width="3"/>
+  <path d="M133 124l7-11h20l8 11 6 4v15h-48v-15Z" fill="#bffe77"/>
+  <path d="M137 124l5-8h16l5 8zM127 142h46" stroke="#11252c" stroke-width="3"/>
+  <path d="M130 133h11m18 0h11" stroke="#ff665e" stroke-width="5"/>
+ </g>
+ <g id="sub"><rect width="108" height="27" rx="6" fill="#0c221d"/><rect x="9" y="10" width="35" height="7" rx="2" fill="#fff"/><rect x="49" y="10" width="25" height="7" rx="2" fill="#c1fc77"/><rect x="79" y="10" width="20" height="7" rx="2" fill="#fff"/></g>
+</defs>
+<rect width="1200" height="462" fill="#112c25" rx="26"/>
+<path d="M400 40v382m400 0V40" stroke="#39544c" stroke-width="2"/>
+<g transform="translate(117 34)" clip-path="url(#card)">
+ <rect width="166" height="295" fill="#284d46"/>
+ <rect width="166" height="105" fill="#a990ec"/>
+ <use xlink:href="#host" transform="translate(31 3) scale(.63)"/>
+ <use xlink:href="#game" transform="translate(-67 105)"/>
+ <use xlink:href="#sub" x="29" y="252"/>
+</g>
+<g transform="translate(517 34)" clip-path="url(#card)">
+ <rect width="166" height="295" fill="#e18a6b"/>
+ <path d="M20 0v295M47 0v295M74 0v295M101 0v295M128 0v295M155 0v295" stroke="#fca87c" stroke-width="14"/>
+ <use xlink:href="#host" transform="translate(-49 36) scale(1.64)"/>
+ <g transform="rotate(-23 41 207)"><rect x="37" y="203" width="9" height="112" fill="#0d1d22"/><rect x="23" y="164" width="36" height="70" rx="18" fill="#26353d"/><path d="M27 184h28m-28 8h28m-28 8h28" stroke="#597275" stroke-width="4"/></g>
+ <use xlink:href="#sub" x="29" y="252"/>
+</g>
+<g transform="translate(917 34)" clip-path="url(#card)">
+ <rect width="166" height="295" fill="url(#glow)"/>
+ <rect width="166" height="295" fill="#071928" opacity=".38"/>
+ <use xlink:href="#game" transform="translate(0 100) scale(.554)"/>
+ <use xlink:href="#sub" x="29" y="218"/>
+</g>
+<g font-family="Arial, sans-serif" text-anchor="middle">
+ <g font-size="29" font-weight="bold" fill="#f6f7f1"><text x="200" y="378">Gaming</text><text x="600" y="378">Podcast</text><text x="1000" y="378">Full frame</text></g>
+ <g font-size="22" fill="#c1fc77"><text x="200" y="414">Stack the facecam</text><text x="600" y="414">Follow the speaker</text><text x="1000" y="414">Keep the wide shot</text></g>
+</g>
+</svg>
