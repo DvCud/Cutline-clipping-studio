@@ -1002,6 +1002,11 @@ async function refresh(){
   if(h?.parts && h.weights){
    const panel=a.querySelector('.grade div')
    panel.textContent=(h.reasons||[]).join(' · ')
+   if(h.sharePotential){
+    const info=document.createElement('div')
+    info.textContent='Estimated share potential: '+h.sharePotential.level+'  '+h.sharePotential.cues.join(' / ')
+    panel.append(info)
+   }
    for(const [label,max] of Object.entries(h.weights)){
     const row=document.createElement('div')
     row.textContent=label+'  '+(h.parts[label]==null?'— unavailable':h.parts[label]+' / '+max)

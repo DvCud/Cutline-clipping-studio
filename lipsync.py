@@ -58,7 +58,7 @@ def select(ffmpeg,path,a,b,words,job):
         if not any(a-.48<=t<=b+.48 and s>=.32 for t,s in scores):return []
         active=activity(ffmpeg,path,a,b,words,job)
         return voice_profile.filter_words(words,scores,job.get('speakers',[]),
-                                          job.get('uncertainVoice',[]),active)
+                                          job.get('uncertainVoice',[]),active,job.get('separatedVoice',()))
     active=activity(ffmpeg,path,a,b,words,job)
     return matched(words,job.get('speakers',[]),active,job.get('uncertainVoice',()))
 

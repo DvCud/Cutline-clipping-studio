@@ -39,6 +39,19 @@ def duplicate(sig,history):
     return any(len(set(sig).intersection(old))>=.8*max(len(sig),len(old)) for old in history if old)
 
 
+def share_potential(parts,tags,gap):
+    # Ranking heuristic, never a probability of views or shares.
+    cues=[]
+    if parts['Opening']>=16:cues.append('Strong opening')
+    if 'payoff' in tags and 'ending' in tags:cues.append('Resolved payoff')
+    if parts['Reaction']>=8:cues.append('Reaction')
+    if (parts['Audience'] or 0)>=9:cues.append('Audience peak')
+    if 'question' in tags and 'payoff' in tags:cues.append('Question answered')
+    blocked=gap>=5 or parts['Originality']==0 or 'ending' not in tags
+    level='High' if not blocked and len(cues)>=3 else 'Moderate' if not blocked and len(cues)>=2 else 'Limited'
+    return dict(level=level,cues=cues,bonus={'High':.5,'Moderate':.2,'Limited':0}[level])
+
+
 def assess(lines,seconds,reaction=0,audience=None,clarity=None,history=()):
     if not lines:return dict(score=None,traits=[],reasons=['No speech to assess'],parts={})
     text=' '.join(w for _,_,w in lines).lower()
@@ -79,7 +92,8 @@ def assess(lines,seconds,reaction=0,audience=None,clarity=None,history=()):
         if sig:parts['Originality']=0 if duplicate(sig,history) else 5
     total=sum(WEIGHTS[k] for k,v in parts.items() if v is not None)
     return dict(score=round(100*sum(v or 0 for v in parts.values())/total),traits=sorted(tags),
-                reasons=reasons or ['Limited evidence'],parts=parts,weights=WEIGHTS)
+                reasons=reasons or ['Limited evidence'],parts=parts,weights=WEIGHTS,
+                sharePotential=share_potential(parts,tags,gap))
 
 
 def include_setup(words,index):

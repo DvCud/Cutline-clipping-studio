@@ -21,6 +21,14 @@
 
 **From link to edited copy.** Watch a clip land in the library, then see how to shorten it without changing the original. This recording uses the real dashboard with sample footage and simulated processing progress. The trim and export run in Cutline.
 
+## What's new in Phases 19–21
+
+| When this happens | What Cutline does |
+| --- | --- |
+| **19** &nbsp; A streamer switches between Hindi and English | [Auto language detection](docs/guide.md#speech-separation-and-mixed-languages) listens again near natural pauses in longer conversations. |
+| **20** &nbsp; The same play appears twice | The shortlist drops repeated passages and looks for a distinct moment to fill the slot. Expand **Highlight score** to see [share potential](docs/guide.md#share-potential) and the cues behind it. |
+| **21** &nbsp; A Windows dependency update fails | [Runtime recovery](docs/guide.md#windows-distribution-and-recovery) keeps the previous Python packages available while the replacement is tested. |
+
 ## What are you clipping?
 
 | Start with | Try this | What happens |
@@ -46,12 +54,26 @@
 ```powershell
 git clone https://github.com/DvCud/Cutline-clipping-studio.git
 cd Cutline-clipping-studio
-.\Start Clipping.cmd
+& ".\Start Clipping.cmd"
 ```
 
 </details>
 
 The launcher installs dependencies and face-tracking assets. The first transcription may download a speech model. Local clipping needs no paid AI key or Postiz account. Use media you have permission to process.
+
+<details>
+<summary><strong>Windows repair, rollback and packaging</strong></summary>
+
+Close Cutline before running either recovery command.
+
+- **Repair Cutline.cmd** stages fresh Python packages and checks imports and FFmpeg before switching.
+- **Restore Runtime.cmd** swaps back to the previous Python runtime when available. If a switch was interrupted and the runtime folder is missing, the launcher attempts recovery automatically.
+
+Rollback covers Python dependencies only. Keep separate backups of clips, models and settings.
+
+To distribute a source copy, run `python build_release.py`. It creates `dist/Cutline-Windows.zip` and a SHA-256 checksum. The ZIP excludes recordings, credentials and model caches. Recipients still need Python, Node.js and internet access for initial setup.
+
+</details>
 
 ### Inside the dashboard
 
@@ -64,6 +86,8 @@ The launcher installs dependencies and face-tracking assets. The first transcrip
 Cutline looks for changes in speech, pacing, topics and scenes. A facecam reaction can pull in the setup that made it funny. YouTube chat bursts and replay heatmaps add audience signals when available.
 
 **Choose what matters.** Prioritize clutch plays, funny moments, podcast insights or debates. Cutline looks for a short setup before a reply, favors complete endings and checks for repeated passages across broadcasts. Expand **Highlight score** to see the [seven scoring categories](docs/guide.md#creator-preferences-and-highlight-scores) and which signals were available.
+
+**Why did this clip stand out?** A strong opening, a resolved payoff, a visible reaction or an audience peak can raise the share-potential rating. Use it to choose what to preview first. It does not predict view counts. If too few distinct moments qualify, Cutline may return fewer clips than requested.
 
 **Make the next batch better.** Choose **Keep**, **Skip** or **★ Favorite** to influence future picks for that creator. Open **Creator preferences** to adjust length, language, framing and highlight focus. You can undo ratings at any time.
 
@@ -108,7 +132,9 @@ Cutline stores a speaker vector under `.models/voices-v1/` without saving extra 
 > [!NOTE]
 > Voice matching is experimental. Overlapping speech and small facecams can cause missed words or false matches. If Cutline cannot verify a speaker, the export may have no captions. Filtered clips skip the separate English translation because it would include other voices.
 
-**Optional Hinglish models** · Try a dedicated recognizer and two-speaker separation from [Creator preferences](docs/guide.md#phase-131-optional-speech-models). Leave automatic detection on for mixed-language streams unless you have compared results for your channel.
+**When teammates talk over the streamer** &nbsp; With a saved voice profile and the optional separator, Cutline can isolate up to two ambiguous regions per live analysis window. A word from an overlap must pass voice checks and line up with visible lip movement. **Low power** skips separation.
+
+After setting up speaker recognition, close Cutline and run `python setup_bilingual.py` to install the [optional Hinglish recognizer and separator](docs/guide.md#phase-131-optional-speech-models). Restart the studio and leave the creator's language on **Auto** for mixed-language streams.
 
 ## Finish in the studio
 

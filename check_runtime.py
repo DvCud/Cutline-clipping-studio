@@ -2,9 +2,9 @@
 import os,sys,shutil,subprocess
 from pathlib import Path
 
-def check():
+def check(runtime=None):
     root=Path(__file__).resolve().parent
-    sys.path.insert(0,str(root/'.runtime'))
+    sys.path.insert(0,str(runtime or root/'.runtime'))
     if shutil.disk_usage(root).free<1024**3:
         print('Cutline needs at least 1 GiB free. Long recordings need additional space.')
         return 2
@@ -20,4 +20,4 @@ def check():
     if not shutil.which('node'): print('Node missing. Some YouTube links may need Node.js.')
     if not (root/'.models/face_landmarker.task').exists():print('Tracking unavailable. Run Repair Cutline.cmd.')
     return 0
-if __name__=='__main__':sys.exit(check())
+if __name__=='__main__':sys.exit(check(sys.argv[1] if len(sys.argv)>1 else None))

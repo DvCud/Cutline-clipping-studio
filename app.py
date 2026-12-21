@@ -275,7 +275,7 @@ def moments(audio, words, require_speech=False,weights=None,prefs=None,evidence=
         if lines:
             grade=moment_quality.assess(lines,b-a,quality_gate.reaction_bonus(events,a,b) if evidence else 0,
                                         clarity=evidence_score['score'] if evidence else None)
-            score+=(grade['score']-50)/32
+            score+=(grade['score']-50)/32+grade['sharePotential']['bonus']
             if 'ending' not in grade['traits']:score-=.65
             if 'Long speech gap' in grade['reasons']:score-=1.45
             score+=personalization.bonus(prefs,lines,b-a,grade)
@@ -425,6 +425,7 @@ def analyze(path,job):
             recognized=[]
             job['cameraBox']=[]
             job['uncertainVoice']=[]
+            job['separatedVoice']=[]
             try:
                 reference=voice_profile.read(job.get('profileKey')) if job.get('subtitles',True) else None
                 job['voiceMatches']=[] if reference is not None else None
@@ -448,19 +449,20 @@ def analyze(path,job):
                 job['hindiSpans']=[]
                 english=False
                 speech_audio=audio
-                if voices is not None and reference is not None and job.get('prefs',{}).get('language') in ('hi','prime'):
-                    import bilingual
+                import bilingual
+                if voices is not None and reference is not None and performance.mode!='eco' and bilingual.SEP.is_file():
                     try:
                         voices.result()
-                        speech_audio=bilingual.isolate(audio,reference,job['uncertainVoice'])
+                        speech_audio=bilingual.isolate(audio,reference,job['uncertainVoice'],job['separatedVoice'])
                     except Exception as exc:
                         workflow.event('separation_unavailable',reason=type(exc).__name__)
                 for start,stop in windows:
                     job['_confidence']=[]
-                    job['_languages']=recognized if voices is not None else []
+                    job['_languages']=[]
                     group=speech(speech_audio[round(start*16000):round(stop*16000)],job)
                     detected=job.pop('_languages')
-                    english='en' in detected
+                    recognized.extend(detected)
+                    english=english or 'en' in detected
                     if 'hi' in detected:job['hindiSpans'].append((start,stop))
                     confidence.extend((start+t,p) for t,p in job.pop('_confidence'))
                     words.extend((start+x,start+y,t) for x,y,t in group)
@@ -530,7 +532,7 @@ def analyze(path,job):
 def publish(items,job):
     for _,offset,path,a,b,lines in items:
         if job.get('stop') and (not job['live'] or job.get('watch')): break
-        history=job.get('_prior',[])
+        history=job.setdefault('_prior',[])
         signature=moment_quality.fingerprint(' '.join(w for _,_,w in lines))
         if moment_quality.duplicate(signature,history):
             workflow.event('skip_repeated_highlight')
@@ -617,6 +619,7 @@ def publish(items,job):
             studio.write(dest,meta)
             library.summary(folder)
             job['count']+=1
+            if signature:history.append(signature)
             if job.get('live'):
                 job['lastCut']=offset+original_end
                 job['signatures']=(job.get('signatures',[])+[durable.signature(source_words)])[-12:]
@@ -675,6 +678,7 @@ def shortlist(pool,candidates,limit):
     times=[x[1]+x[3] for x in items]
     topics=[set(re.findall(r'\w{4,}',' '.join(w[2] for w in item[-1]).lower())) for item in items]
     categories=[moment_quality.category(item[-1]) for item in items]
+    signatures=[moment_quality.fingerprint(' '.join(w[2] for w in item[-1])) for item in items]
     repeated=[0.]*len(items)
     nearest=[300]*len(items)
     remaining=list(range(len(items)))
@@ -682,6 +686,8 @@ def shortlist(pool,candidates,limit):
         winner=max(remaining,key=lambda i:scores[i]-repeated[i]-1.4*(1-nearest[i]/300))
         remaining.remove(winner)
         chosen.append(items[winner])
+        if signatures[winner]:
+            remaining=[i for i in remaining if not moment_quality.duplicate(signatures[i],[signatures[winner]])]
         for i in remaining:
             if categories[i] and categories[i]==categories[winner]:
                 repeated[i]=max(repeated[i],.45)
@@ -875,7 +881,7 @@ def analyze_piece(folder,piece,job):
     if previous.exists() and unused>=2:
         path,lead=durable.join_tail(folder,previous,piece,min(10,unused),ff,prefix=f'pass{i}-')
     duration,choices=analyze(path,job)
-    state={k:job[k] for k in ('qualityChecks','cameraBox','uncertainVoice','voiceMatches','speakers','agreement','regions','hindiSpans','reactionEvents','captionRatings','gateReason','note') if k in job}
+    state={k:job[k] for k in ('qualityChecks','cameraBox','uncertainVoice','separatedVoice','voiceMatches','speakers','agreement','regions','hindiSpans','reactionEvents','captionRatings','gateReason','note') if k in job}
     return path,lead,duration,choices,state
 
 

@@ -87,7 +87,7 @@ def manage(path,key,data,ff,regions):
     return dict(saved=target.is_file())
 
 
-def filter_words(words,scores,turns,uncertain,active):
+def filter_words(words,scores,turns,uncertain,active,separated=()):
     """Strong consecutive matches can bridge a hidden mouth, never a voice clash."""
     result=[]
     # A sliding voice window may straddle a short teammate reply. Veto
@@ -102,7 +102,10 @@ def filter_words(words,scores,turns,uncertain,active):
         a,b,_=word
         if b<=a or any(x<b and y>a for x,y in excluded):continue
         if turns and not any(x<=(a+b)/2<y for x,y,_ in turns):continue
-        if any(x<b and y>a for x,y in uncertain):continue
+        if any(x<b and y>a for x,y in uncertain):
+            # Never restore a separated word without corroboration from the facecam.
+            if not any(x<=a and b<=y for x,y in separated):continue
+            if not any(a<=t<=b for t in active):continue
         if len({k for x,y,k in turns if x<b and y>a})>1:continue
         mid=(a+b)/2
         nearby=[(abs(t-mid),s) for t,s in scores if abs(t-mid)<=.82]

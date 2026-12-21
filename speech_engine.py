@@ -52,6 +52,23 @@ def load_model(cpu=False,hinglish=False):
 def fragmented_dialogue(language,regions,samples):
     return language=='en' and len(regions)>=6 and samples>=8*16000
 
+def language_windows(audio,hint):
+    # Re-detect at natural pauses in long mixed-language conversations.
+    size=len(audio)
+    pauses=[]
+    if hint=='auto' and size>28*16000:
+        spans=highlights.regions(audio)
+        pauses=[round((end+start)*8000) for (_,end),(start,_) in zip(spans,spans[1:])
+                if start-end>=.35]
+    pos=0
+    while pos<size:
+        limit=min(pos+45*16000,size)
+        options=[p for p in pauses if pos+14*16000<=p<=min(limit,size-8*16000)]
+        end=min(options,key=lambda p:abs(p-pos-22*16000)) if options else limit
+        yield pos,audio[pos:end]
+        pos=end
+
+
 def decode(engine,audio,detector=None,*,title='',hint='auto',confidence=None,languages=None):
     if getattr(engine,'cutline_hinglish',False) is True:
         import bilingual
@@ -66,8 +83,7 @@ def decode(engine,audio,detector=None,*,title='',hint='auto',confidence=None,lan
     if gpu: opts['beam_size']=2
     result=[]
     # Bound retries to one pass per window, even if each short line is Urdu.
-    for offset in range(0,len(audio),45*16000):
-        part=audio[offset:offset+45*16000]
+    for offset,part in language_windows(audio,hint):
         language=hint if hint in ('hi','en') else None
         if not language and (gpu or type(engine).__module__.startswith('faster_whisper')):
             lang,_,_=(detector or engine).detect_language(audio=part)

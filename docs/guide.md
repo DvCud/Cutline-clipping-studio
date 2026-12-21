@@ -134,3 +134,19 @@ Cutline checks new vertical exports, clean masters, trims, splits and caption ed
 On profiled live streams, words outside detected turns and turns with repeated negative voice matches are withheld. This may omit real speech when the speaker detector misses a turn. Hinglish gaming captions join closely timed terms such as headshot and crosshair.
 
 After **Skip**, choose an optional reason. Caption errors, wrong speaker and poor framing count as skips without penalizing the subject. Too long favors shorter clips, too slow favors denser speech and coverage, and incomplete ending favors finished thoughts and payoffs. Changes apply to future jobs for that creator when learning is enabled. Clicking Skip again clears the rating and reason.
+
+## Speech separation and mixed languages
+
+Auto rechecks language near pauses in longer conversations. With a local voice profile and the optional separator installed, live jobs can process up to two ambiguous regions per window in Auto or Background processing. A rescued word needs a strong separated voice match, visible mouth motion and the existing speaker checks. Low power skips separation. Without a visible facecam, overlap words remain withheld.
+
+## Share potential
+
+Expand the highlight score for an estimate based on opening strength, payoff, reactions and audience peaks. This is a ranking heuristic. It has no training data for actual views or shares. The shortlist drops repeated phrase signatures before filling available slots. A job may return fewer clips if there are too few distinct moments.
+
+## Windows distribution and recovery
+
+Extract the entire Cutline-Windows.zip folder to a writable local directory. Use Python 3.13 and Node.js 22 on PATH. Run Start Clipping.cmd. First setup needs internet access for packages and models. Optional voice and bilingual models still use the separate setup scripts.
+
+Close Cutline before running Repair Cutline.cmd. It installs Python packages into a staging directory, tests imports and FFmpeg, and saves the previous runtime in .runtime-previous before switching. Restore Runtime.cmd swaps back. Interrupted switches with a missing runtime recover on launch. Older backup directories may remain under .runtime-backup-*. This protects Python dependencies only. Vision assets, speech models, settings and recordings are separate.
+
+To build the source ZIP and SHA-256 file from a checkout run python build_release.py. The fixed file list excludes private data, cached dependencies, logs and media exports.

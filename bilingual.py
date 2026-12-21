@@ -49,11 +49,22 @@ def split(audio):
             for s in separated.T]
 
 
-def isolate(audio,reference,uncertain):
+def overlap_regions(uncertain):
+    # Adjacent embedding windows often describe the same voice clash.
+    spans=[]
+    for a,b in sorted(uncertain):
+        if b<=a:continue
+        if spans and a<=spans[-1][1] and b-spans[-1][0]<=4:
+            spans[-1]=(spans[-1][0],max(b,spans[-1][1]))
+        else:spans.append((a,min(b,a+4)))
+    return sorted(spans,key=lambda span:span[0]-span[1])[:2]
+
+
+def isolate(audio,reference,uncertain,resolved=None):
     """Resolve at most two ambiguous turns. Keep the veto on any weak match."""
     if reference is None or not uncertain or not SEP.exists():return audio
     result=audio.copy()
-    for x,y in list(uncertain)[:2]:
+    for x,y in overlap_regions(uncertain):
         start=max(0,round((x-.65)*16000))
         end=min(len(audio),round((y+.65)*16000))
         if end-start<19200:continue
@@ -72,6 +83,8 @@ def isolate(audio,reference,uncertain):
                 if right<=left:continue
                 weight=np.minimum(1,np.minimum(np.arange(right-left),np.arange(right-left)[::-1])/160)
                 result[start+left:start+right]=np.clip(sample[left:right]*(1-weight)+track[left:right]*gain*weight,-1,1)
+                if resolved is not None and max(scores)>=.65 and abs(scores[0]-scores[1])>=.25:
+                    resolved.append((x+.04,y-.04))
         except Exception as exc:
             workflow.event('separation_unavailable',reason=type(exc).__name__)
             break
